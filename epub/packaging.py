@@ -128,6 +128,59 @@ def write_container_xml(meta_inf: Path) -> None:
         f.write(CONTAINER_XML)
 
 
+_OPF_ITEM_PATTERN = re.compile(r'<item\b[^>]*?/>', re.DOTALL)
+_ATTR_PATTERN = r'\b{}="([^"]*)"'
+
+
+def declare_mathml_properties(oebps: Path) -> int:
+    """
+    MathML を含む XHTML の manifest item に properties="mathml" を付ける。
+
+    EPUB3 では MathML を含むコンテンツ文書に mathml プロパティの宣言が
+    必要（epubcheck OPF-014）。全ビルダー共通で package_epub() から呼ばれる。
+
+    Parameters
+    ----------
+    oebps : Path
+        OEBPSディレクトリのパス（content.opf を含む）。
+
+    Returns
+    -------
+    int
+        mathml を付与した item の数。
+    """
+    opf_path = oebps / "content.opf"
+    if not opf_path.exists():
+        return 0
+    opf = opf_path.read_text(encoding="utf-8")
+    count = 0
+
+    def add_property(m: re.Match) -> str:
+        nonlocal count
+        item = m.group(0)
+        media_type = re.search(_ATTR_PATTERN.format("media-type"), item)
+        href = re.search(_ATTR_PATTERN.format("href"), item)
+        if not media_type or media_type.group(1) != "application/xhtml+xml" or not href:
+            return item
+        xhtml = oebps / href.group(1)
+        if not xhtml.exists() or "<math" not in xhtml.read_text(encoding="utf-8"):
+            return item
+        props = re.search(_ATTR_PATTERN.format("properties"), item)
+        if props:
+            values = props.group(1).split()
+            if "mathml" in values:
+                return item
+            count += 1
+            return item.replace(props.group(0), f'properties="{" ".join(values + ["mathml"])}"', 1)
+        count += 1
+        return re.sub(r'\s*/>$', ' properties="mathml"/>', item)
+
+    new_opf = _OPF_ITEM_PATTERN.sub(add_property, opf)
+    if count:
+        opf_path.write_text(new_opf, encoding="utf-8")
+    return count
+
+
 def package_epub(output_epub: str, oebps: Path, meta_inf: Path) -> None:
     """
     EPUB3形式でZIPパッケージングを行う。
@@ -151,6 +204,9 @@ def package_epub(output_epub: str, oebps: Path, meta_inf: Path) -> None:
     2. META-INF/
     3. OEBPS/
     """
+    # MathML を含む文書に properties="mathml" を宣言（OPF-014 対策）
+    declare_mathml_properties(oebps)
+
     with zipfile.ZipFile(output_epub, "w") as z:
         # mimetypeは無圧縮で先頭に
         z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
