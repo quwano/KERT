@@ -10,6 +10,8 @@
 
 KERT ist ein Werkzeug, das aus Textdateien **DAISY4/EPUB3-E-Books mit Media Overlay (Audiosynchronisierung)** erzeugt. Es ist in Python geschrieben.
 
+Das erzeugte EPUB3 kann außerdem in das Format **DAISY 2.02** konvertiert und ausgegeben werden (siehe [Erzeugte DAISY-2.02-Struktur](#erzeugte-daisy-202-struktur)).
+
 Als Eingabeformate werden die **erweiterte CommonMark-Notation** (`.txt` / `.md`), das **XML-Format** (`.xml`) sowie das **PDF-Format** (`.pdf`) unterstützt.
 
 ### Verarbeitungsablauf
@@ -22,6 +24,8 @@ Eingabedatei (.txt / .md / .xml)
     |  Montreal Forced Aligner führt Audioausrichtung durch (TextGrid-Erzeugung)
     |  XHTML + SMIL-Erzeugung & EPUB-Paketierung
 EPUB3-Datei (mit Audiosynchronisierung)
+    |  (Bei Ausgabeformat DAISY 2.02) Konvertierung EPUB3 → DAISY 2.02
+DAISY-2.02-Ordner (für DAISY-2.02-Player wie ChattyBooks)
 
 PDF-Eingabe (.pdf)
     |  pdfplumber: Textextraktion + Überschriftenerkennung (3 Modi)
@@ -61,7 +65,8 @@ Konfigurieren Sie die Einstellungen der Reihe nach und klicken Sie auf die Schal
 3. **Verarbeitungsmodus**: Einzeldatei / Ordner / PDF → nur MD auswählen
 4. **(nur PDF) Überschriftenerkennung**: Layout-basiert / Rechtliche Sprache / Nummeriert & Symbol auswählen
 5. **Pfad**: Pfad zur Eingabedatei oder zum Ordner eingeben (auch „参照... / Browse..."-Schaltfläche oder Drag & Drop ins Fenster möglich)
-6. **Zwischendateien**: „中間ファイルを残す / Keep intermediate files" aktivieren, um Dateien nach der Verarbeitung zu behalten
+6. **Ausgabeformat**: EPUB3 / DAISY 2.02 / EPUB3 + DAISY 2.02 auswählen
+7. **Zwischendateien**: „中間ファイルを残す / Keep intermediate files" aktivieren, um Dateien nach der Verarbeitung zu behalten
 
 Der Fortschritt wird während der Verarbeitung im Protokollbereich unten im Fenster angezeigt. Nach Abschluss erscheint ein Dialog.
 
@@ -91,6 +96,8 @@ Dateinamenformat: `{Eingabedateiname}_{Modusnummer}_{Zeitstempel}.epub`
 - Zeitstempel: Format `YYYYMMDDHHmmss`
 
 Beispiel: `mybook_311_20250219143000.epub`
+
+Wenn DAISY 2.02 als Ausgabeformat gewählt ist, wird neben dem EPUB ein Ordner `{EPUB-Dateiname ohne Endung}_daisy` erzeugt (z. B. `mybook_311_20250219143000_daisy/`). Wird nur „DAISY 2.02" gewählt, wird das Quell-EPUB nach der Konvertierung gelöscht.
 
 ## Dokumente erstellen
 
@@ -641,6 +648,32 @@ Die von diesem Werkzeug erzeugten EPUB3-Dateien wurden in folgenden Umgebungen g
 - **Anzeige & Media Overlay-Wiedergabe**: [Thorium Reader](https://thorium.edrlab.org/)
 - **EPUB3-Konformitätsprüfung**: [Ace by DAISY](https://daisy.github.io/ace/)
 
+## Erzeugte DAISY-2.02-Struktur
+
+Wenn als Ausgabeformat „DAISY 2.02" oder „EPUB3 + DAISY 2.02" gewählt ist, wird das erzeugte EPUB3 in einen DAISY-2.02-Ordner (Volltext und Vollaudio, audioFullText) konvertiert. Diese Funktion ist für Player gedacht, die DAISY 2.02, aber kein EPUB3 unterstützen, wie z. B. [ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/).
+
+```
+mybook_311_20250219143000_daisy/
+├── ncc.html          ← Navigation Control Center (Inhaltsverzeichnis)
+├── content.html      ← Textinhalt (alle Kapitel in einer Datei)
+├── s0001.smil        ← Audiosynchronisierung je Überschrift (SMIL 1.0)
+├── s0001.mp3         ← Audio je Überschrift (44,1 kHz mono)
+├── s0002.smil
+├── s0002.mp3
+├── ...
+├── default.css
+└── (Bilddateien)
+```
+
+- Die Überschriftenhierarchie wird aus dem EPUB3-Inhaltsverzeichnis (nav.xhtml) übernommen.
+- Hervorhebungssynchronisierung auf Satzzeichenebene, Ruby, Tabellen und Bilder werden wie im EPUB3 ausgegeben.
+- Mathematische Formeln (MathML) können in DAISY 2.02 nicht angezeigt werden und werden daher durch ihren Sprachtext (erzeugt von speech-rule-engine) ersetzt.
+- Die Ausgabe ist nur ein Ordner (kein ZIP). Kopieren Sie beim Import in einen Player den gesamten Ordner.
+
+### Getestete Umgebungen für DAISY 2.02
+
+- **Wiedergabe, Hervorhebungssynchronisierung, Ruby, Navigation über das Inhaltsverzeichnis**: ChattyBooks (Windows 11)
+
 ## Enthaltene Werkzeuge
 
 Das Verzeichnis `tools/` enthält eigenständige Werkzeuge zur Vorbereitung von Eingabedateien.
@@ -666,6 +699,19 @@ python tools/unwrap_lines.py
 
 - Erkennt Leerzeilen als Absatztrennzeichen und konvertiert Zeilenumbrüche innerhalb von Absätzen in Leerzeichen.
 - Die Ausgabedatei hat `_` an den Originaldateinamen angehängt (z. B. `input.txt` -> `input_.txt`).
+
+### epub_to_daisy202 — Konvertierung EPUB3 → DAISY 2.02
+
+Konvertiert eine bereits mit KERT erzeugte EPUB3-Datei in DAISY 2.02 (das Audio muss nicht neu erzeugt werden).
+
+```bash
+python -m tools.epub_to_daisy202 mybook.epub            # Ausgabe nach mybook_daisy/
+python -m tools.epub_to_daisy202 mybook.epub -o outdir  # Ausgabeordner angeben
+python -m tools.epub_to_daisy202 mybook.epub --overwrite  # vorhandene DAISY-Ausgabe überschreiben
+```
+
+- Nicht mit KERT erstellte EPUB3-Dateien werden nicht unterstützt (die Media-Overlay-Struktur muss der von KERT entsprechen).
+- Sind die Audio-Zeitangaben im Quell-EPUB fehlerhaft, wird die Konvertierung mit einer Fehlermeldung abgebrochen.
 
 ### KERT XMLEditor — XML-Dokumenteditor
 

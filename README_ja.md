@@ -10,6 +10,8 @@
 
 KERT は、テキストファイルから **Media Overlay（音声同期）付き DAISY4/EPUB3フォーマットの電子書籍** を生成するツールです。Pythonで記述されています。
 
+生成した EPUB3 を **DAISY 2.02** 形式に変換して出力することもできます（[生成される DAISY 2.02 の構造](#生成される-daisy-202-の構造) を参照）。
+
 入力形式として **CommonMark 拡張記法**（`.txt` / `.md`）、**XML 形式**（`.xml`）、**PDF 形式**（`.pdf`）に対応しています。
 
 ### 処理の流れ
@@ -22,6 +24,8 @@ KERT は、テキストファイルから **Media Overlay（音声同期）付�
     ↓  Montreal Forced Aligner で音声アライメント（TextGrid 生成）
     ↓  XHTML + SMIL 生成・EPUB パッケージング
 EPUB3 ファイル（音声同期付き）
+    ↓  （出力形式で DAISY 2.02 を選んだ場合）EPUB3 → DAISY 2.02 変換
+DAISY 2.02 フォルダ（ChattyBooks 等の DAISY 2.02 対応プレーヤー向け）
 
 PDF 入力 (.pdf)
     ↓  pdfplumber: テキスト抽出・見出し検出（3種のモードから選択）
@@ -61,7 +65,8 @@ OS・言語に合ったインストーラの選び方は **[`easy_installer/INST
 3. **処理モード**: 単一ファイル / フォルダ / PDF → MD 変換のみ から選択
 4. **（PDF のみ）見出し検出**: レイアウト重視 / 法令文言 / 番号記号 から選択
 5. **パス**: 入力ファイルまたはフォルダのパスを入力（「参照... / Browse...」ボタンまたはウィンドウへのドラッグ＆ドロップも可）
-6. **中間ファイル**: 「中間ファイルを残す」をチェックすると処理後も中間ファイルが保持されます
+6. **出力形式**: EPUB3 / DAISY 2.02 / EPUB3 + DAISY 2.02 から選択
+7. **中間ファイル**: 「中間ファイルを残す」をチェックすると処理後も中間ファイルが保持されます
 
 処理中はウィンドウ下部のログエリアに進捗が表示されます。完了後にダイアログが表示されます。
 
@@ -91,6 +96,8 @@ python3 main.py
 - タイムスタンプ: `YYYYMMDDHHmmss` 形式
 
 例: `mybook_111_20250219143000.epub`
+
+出力形式で DAISY 2.02 を選んだ場合は、EPUB と同じ場所に `{EPUB ファイル名（拡張子なし）}_daisy` フォルダが出力されます（例: `mybook_111_20250219143000_daisy/`）。「DAISY 2.02」のみを選んだ場合、変換元の EPUB は変換後に削除されます。
 
 ## ドキュメントの作り方
 
@@ -642,6 +649,32 @@ book.epub
 - **表示・メディアオーバーレイの動作**: [Thorium Reader](https://thorium.edrlab.org/)
 - **EPUB3 準拠チェック**: [Ace by DAISY](https://daisy.github.io/ace/)
 
+## 生成される DAISY 2.02 の構造
+
+出力形式で「DAISY 2.02」または「EPUB3 + DAISY 2.02」を選ぶと、生成した EPUB3 を DAISY 2.02（テキスト・音声同期型、audioFullText）に変換したフォルダが出力されます。[ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/) のように、EPUB3 は読めないが DAISY 2.02 に対応しているプレーヤーで利用するための機能です。
+
+```
+mybook_111_20250219143000_daisy/
+├── ncc.html          ← 目次（ナビゲーションコントロールセンター）
+├── content.html      ← 本文（全章を1ファイルに連結）
+├── s0001.smil        ← 見出しごとの音声同期情報（SMIL 1.0）
+├── s0001.mp3         ← 見出しごとの音声（44.1kHz モノラル）
+├── s0002.smil
+├── s0002.mp3
+├── ...
+├── default.css
+└── （画像ファイル）
+```
+
+- 見出しの階層は EPUB3 の目次（nav.xhtml）をそのまま引き継ぎます。
+- 句読点単位のハイライト同期、ルビ、表、画像は EPUB3 と同様に出力されます。
+- 数式（MathML）は DAISY 2.02 で表示できないため、読み上げテキスト（speech-rule-engine による）に置き換えて表示します。
+- 出力はフォルダのみです（zip にはしません）。プレーヤーに取り込む際はフォルダごとコピーしてください。
+
+### DAISY 2.02 の動作確認環境
+
+- **再生・ハイライト同期・ルビ・目次ジャンプ**: ChattyBooks（Windows 11）
+
 ## 付属ツール
 
 `tools/` ディレクトリに、入力ファイルの準備に使えるスタンドアロンツールが含まれています。
@@ -667,6 +700,19 @@ python tools/unwrap_lines.py
 
 - 空行を段落区切りとして認識し、段落内の改行をスペースに変換します。
 - 出力ファイルは元のファイル名の末尾に `_` を付加した名前になります（例: `input.txt` → `input_.txt`）。
+
+### epub_to_daisy202 — EPUB3 → DAISY 2.02 変換
+
+KERT で生成済みの EPUB3 ファイルを DAISY 2.02 に変換します（音声を作り直す必要はありません）。
+
+```bash
+python -m tools.epub_to_daisy202 mybook.epub            # mybook_daisy/ に出力
+python -m tools.epub_to_daisy202 mybook.epub -o outdir  # 出力先を指定
+python -m tools.epub_to_daisy202 mybook.epub --overwrite  # 既存の DAISY 出力を上書き
+```
+
+- KERT 以外で作成した EPUB3 には対応していません（Media Overlay の構造が KERT と同じである必要があります）。
+- 元の EPUB の音声時刻情報が壊れている場合は、変換を中止してエラーを表示します。
 
 ### KERT XMLEditor — XML ドキュメントエディタ
 

@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 KERT（EPUB3 & DAISY4 Support Tool）は、CommonMark拡張テキストファイルまたはXMLファイルからMedia Overlay（音声同期）付きのEPUB3電子書籍を生成するPythonプロジェクトです。再生中に句読点単位でハイライト表示される音声付き電子書籍を作成します。
 
+生成した EPUB3 を後段で **DAISY 2.02**（audioFullText）に変換して出力することもできます（`daisy/`、ChattyBooks 等の EPUB3 非対応プレーヤー向け）。
+
 ## 多言語対応
 
 以下の言語をサポートしています：
@@ -78,6 +80,18 @@ work_multi/
 book_YYYYMMDDHHMMSS.epub (各ファイルがチャプター、階層的nav.xhtml付き)
 ```
 
+### DAISY 2.02 出力（全入力形式共通の後段変換）
+```
+book_YYYYMMDDHHMMSS.epub
+    ↓ daisy/converter.py (OPF・nav・XHTML・SMIL を読み、nav の見出し単位でセクション化)
+    ↓ daisy/audio_split.py (44.1kHz モノラルにデコード → セクションごとにサンプル単位で切り出し → MP3)
+book_YYYYMMDDHHMMSS_daisy/
+├── ncc.html / content.html（全章1本）/ default.css / 画像
+└── s0001.smil, s0001.mp3, ...（見出しごと）
+```
+- main.py の出力形式プロンプト（中間ファイル質問の後）: 1 EPUB3 / 2 DAISY 2.02 / 3 両方。`_finalize_outputs()` で変換し、DAISY のみなら EPUB を削除
+- 単体ツール: `python -m tools.epub_to_daisy202 book.epub [-o DIR] [--overwrite]`
+
 ## 実行コマンド
 
 ```bash
@@ -105,6 +119,11 @@ KERT/
 │       ├── generator.py       # MFAを使用したTextGrid生成
 │       ├── matcher.py         # TextGridとテキストのマッチング処理
 │       └── utils.py           # TextGridユーティリティ
+├── daisy/                     # DAISY 2.02 出力（EPUB3 からの後段変換）
+│   ├── __init__.py
+│   ├── converter.py           # EPUB3 読み込み・セクション化・ncc/content/smil 出力
+│   ├── audio_split.py         # 音声のデコード・切り出し・MP3 化（FFmpeg）
+│   └── templates.py           # ncc.html / SMIL 1.0 / content.html テンプレート
 ├── epub/                      # EPUB生成モジュール
 │   ├── __init__.py
 │   ├── builder.py             # 単一ファイル（XML）からのEPUB3生成（階層セクション対応）
@@ -125,6 +144,7 @@ KERT/
 │   └── xhtml.py               # XHTML処理（XML入力用位置マッピング）
 ├── tools/                     # スタンドアロンツール
 │   ├── __init__.py
+│   ├── epub_to_daisy202.py    # EPUB3 → DAISY 2.02 変換ツール
 │   ├── split_commonmark.py    # CommonMarkファイル分割ツール
 │   └── unwrap_lines.py        # 行結合ツール
 └── resources/                 # リソースファイル
@@ -155,6 +175,10 @@ KERT/
 | `epub/builder_commonmark.py` | CommonMarkファイルからのEPUB3生成（単一/複数） |
 | `epub/packaging.py` | EPUBパッケージング（フォルダ構造、ZIP生成） |
 | `epub/templates.py` | XHTML/SMIL/OPF/nav.xhtmlテンプレート生成 |
+| **daisy/** | |
+| `daisy/converter.py` | EPUB3 → DAISY 2.02 変換（nav 見出し単位で SMIL/MP3 分割、MathML は SRE 読み上げテキストに置換） |
+| `daisy/audio_split.py` | 音声を 44.1kHz モノラル WAV にデコードし、セクションごとに切り出して MP3 化 |
+| `daisy/templates.py` | ncc.html / SMIL 1.0 / content.html のテンプレート |
 | **parsers/** | |
 | `parsers/commonmark.py` | CommonMark解析、見出し階層抽出、セクション分割 |
 | `parsers/source_adapter.py` | 入力ソース抽象化（XML/CommonMark） |
