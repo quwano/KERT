@@ -32,6 +32,8 @@ PDF 入力 (.pdf)
     ↓  Pillow: 図版抽出 → intermediate_products/figures/
     ↓  TTS → WAV → MP3 → TextGrid（MFA）→ EPUB パッケージング
 EPUB3 ファイル（音声同期付き）
+    ↓  （出力形式で DAISY 2.02 を選んだ場合）EPUB3 → DAISY 2.02 変換
+DAISY 2.02 フォルダ（ChattyBooks 等の DAISY 2.02 対応プレーヤー向け）
 
 PDF → Markdown 出力（音声なし）:
     ↓  pdfplumber: テキスト抽出
@@ -651,7 +653,7 @@ book.epub
 
 ## 生成される DAISY 2.02 の構造
 
-出力形式で「DAISY 2.02」または「EPUB3/DAISY4 + DAISY 2.02」を選ぶと、生成した EPUB3 を DAISY 2.02（テキスト・音声同期型、audioFullText）に変換したフォルダが出力されます。[ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/) のように、EPUB3 は読めないが DAISY 2.02 に対応しているプレーヤーで利用するための機能です。
+出力形式で「DAISY 2.02」または「EPUB3/DAISY4 + DAISY 2.02」を選ぶと、DAISY 2.02（テキスト・音声同期型、audioFullText）形式のフォルダが出力されます。[ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/) のように、EPUB3 は読めないが DAISY 2.02 に対応しているプレーヤーで利用するための機能です。
 
 ```
 mybook_111_20250219143000_daisy/

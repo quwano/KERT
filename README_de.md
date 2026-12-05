@@ -32,6 +32,8 @@ PDF-Eingabe (.pdf)
     |  Pillow: Bildextraktion → intermediate_products/figures/
     |  TTS → WAV → MP3 → TextGrid (MFA) → EPUB-Paketierung
 EPUB3-Datei (mit Audiosynchronisierung)
+    |  (Bei Ausgabeformat DAISY 2.02) Konvertierung EPUB3 → DAISY 2.02
+DAISY-2.02-Ordner (für DAISY-2.02-Player wie ChattyBooks)
 
 PDF → Markdown-Export (ohne Audio):
     |  pdfplumber: Textextraktion
@@ -650,7 +652,7 @@ Die von diesem Werkzeug erzeugten EPUB3-Dateien wurden in folgenden Umgebungen g
 
 ## Erzeugte DAISY-2.02-Struktur
 
-Wenn als Ausgabeformat „DAISY 2.02" oder „EPUB3/DAISY4 + DAISY 2.02" gewählt ist, wird das erzeugte EPUB3 in einen DAISY-2.02-Ordner (Volltext und Vollaudio, audioFullText) konvertiert. Diese Funktion ist für Player gedacht, die DAISY 2.02, aber kein EPUB3 unterstützen, wie z. B. [ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/).
+Wenn als Ausgabeformat „DAISY 2.02" oder „EPUB3/DAISY4 + DAISY 2.02" gewählt ist, wird ein Ordner im Format DAISY 2.02 (Volltext und Vollaudio, audioFullText) ausgegeben. Diese Funktion ist für Player gedacht, die DAISY 2.02, aber kein EPUB3 unterstützen, wie z. B. [ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/).
 
 ```
 mybook_311_20250219143000_daisy/
