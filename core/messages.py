@@ -70,6 +70,32 @@ MESSAGES: dict[str, dict[str, str]] = {
         "opt_keep_no": "残さない（デフォルト）",
         "opt_keep_yes": "残す",
 
+        # 出力形式
+        "select_output_format": "出力形式を選択してください:",
+        "opt_output_epub3": "EPUB3（デフォルト）",
+        "opt_output_daisy202": "DAISY 2.02（ChattyBooks 等向け）",
+        "opt_output_both": "EPUB3 と DAISY 2.02 の両方",
+        "output_daisy_folder": "生成フォルダ（DAISY 2.02）: {path}",
+
+        # DAISY 2.02 変換
+        "daisy_section": "DAISY 2.02 変換",
+        "daisy_heading_count": "見出し数: {count}",
+        "daisy_decoding": "音声をデコード中: {file}",
+        "daisy_done": "DAISY 2.02 を出力しました: {path}（{files} ファイル, 総時間 {time}）",
+        "daisy_err_input_missing": "入力が見つかりません: {path}",
+        "daisy_err_output_exists": "出力フォルダが既に存在します: {path}",
+        "daisy_err_no_rootfile": "container.xml に rootfile がありません。",
+        "daisy_err_clock": "SMIL の時刻表記を解釈できません: {value}",
+        "daisy_err_no_smil": "音声同期情報（SMIL）が見つかりません。",
+        "daisy_err_audio_missing": "音声ファイルがありません: {path}",
+        "daisy_err_broken_timing": "音声の時刻情報が壊れているため、次の見出しの音声を切り出せません: {titles}。EPUB を作り直してから変換してください。",
+        "daisy_warn_smil_other_doc": "SMIL {smil} が別文書 {doc} を参照しています（無視）",
+        "daisy_warn_level_skip": "見出しレベルが飛んでいます（{prev}→{level}）: {title}。{fixed} に詰めます。",
+        "daisy_warn_no_audio": "音声のない見出し「{title}」は直前の見出しに統合します。",
+        "daisy_warn_time_reversed": "音声の時刻が逆行しています（{id}）。補正します。",
+        "daisy_warn_math_fallback": "数式の読み上げテキスト生成に失敗したため、数式の文字列で代替します: {error}",
+        "daisy_warn_image_missing": "画像ファイルがありません: {path}",
+
         # 処理ログ
         "processing_start": "処理開始: {time}",
         "processing_end": "処理終了: {time}",
@@ -235,6 +261,32 @@ MESSAGES: dict[str, dict[str, str]] = {
         "keep_intermediate_dest": "Output destination if kept: {path}",
         "opt_keep_no": "Do not keep (default)",
         "opt_keep_yes": "Keep",
+
+        # Output format
+        "select_output_format": "Select output format:",
+        "opt_output_epub3": "EPUB3 (default)",
+        "opt_output_daisy202": "DAISY 2.02 (for ChattyBooks etc.)",
+        "opt_output_both": "Both EPUB3 and DAISY 2.02",
+        "output_daisy_folder": "Output folder (DAISY 2.02): {path}",
+
+        # DAISY 2.02 conversion
+        "daisy_section": "DAISY 2.02 conversion",
+        "daisy_heading_count": "Headings: {count}",
+        "daisy_decoding": "Decoding audio: {file}",
+        "daisy_done": "DAISY 2.02 written: {path} ({files} files, total time {time})",
+        "daisy_err_input_missing": "Input not found: {path}",
+        "daisy_err_output_exists": "Output folder already exists: {path}",
+        "daisy_err_no_rootfile": "No rootfile in container.xml.",
+        "daisy_err_clock": "Cannot parse SMIL clock value: {value}",
+        "daisy_err_no_smil": "No audio synchronization (SMIL) found.",
+        "daisy_err_audio_missing": "Audio file not found: {path}",
+        "daisy_err_broken_timing": "Audio timing is broken; cannot cut audio for these headings: {titles}. Please regenerate the EPUB and convert again.",
+        "daisy_warn_smil_other_doc": "SMIL {smil} references another document {doc} (ignored)",
+        "daisy_warn_level_skip": "Heading level skipped ({prev}->{level}): {title}. Adjusted to {fixed}.",
+        "daisy_warn_no_audio": "Heading \"{title}\" has no audio; merged into the previous heading.",
+        "daisy_warn_time_reversed": "Audio timing goes backwards ({id}); corrected.",
+        "daisy_warn_math_fallback": "Failed to generate math speech text; using the formula characters instead: {error}",
+        "daisy_warn_image_missing": "Image file not found: {path}",
 
         # Processing log
         "processing_start": "Processing started: {time}",

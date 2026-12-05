@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core import logger
+from core.messages import msg
 from core.exceptions import ConversionError
 
 from . import audio_split
@@ -124,7 +125,7 @@ def parse_clock(value: str) -> float:
         return sec
     m = re.fullmatch(r"([\d.]+)\s*(h|min|s|ms)?", v)
     if not m:
-        raise ConversionError(f"SMIL の時刻表記を解釈できません: {value}")
+        raise ConversionError(msg("daisy_err_clock", value=value))
     num, unit = float(m.group(1)), m.group(2) or "s"
     return num * {"h": 3600, "min": 60, "s": 1, "ms": 0.001}[unit]
 
@@ -172,7 +173,7 @@ class EpubReader:
         container = ET.parse(root / "META-INF" / "container.xml")
         rootfile = container.find(".//container:rootfile", NS)
         if rootfile is None:
-            raise ConversionError("container.xml に rootfile がありません。")
+            raise ConversionError(msg("daisy_err_no_rootfile"))
         self.opf_path = root / rootfile.get("full-path")
         self.opf_dir = self.opf_path.parent
         self.opf = ET.parse(self.opf_path).getroot()
@@ -261,7 +262,7 @@ class EpubReader:
                 continue
             text_path, frag = _resolve(smil_href, text.get("src", ""))
             if text_path != chapter_href:
-                logger.warning(f"SMIL {smil_href} が別文書 {text_path} を参照しています（無視）")
+                logger.warning(msg("daisy_warn_smil_other_doc", smil=smil_href, doc=text_path))
                 continue
             audio_path, _ = _resolve(smil_href, audio.get("src", ""))
             pars.append(Par(frag, audio_path,
@@ -322,7 +323,7 @@ class Daisy202Converter:
         merged: list[Section] = []
         for sec in sections:
             if not sec.pars and merged:
-                self._warn(f"音声のない見出し「{sec.title}」は直前の見出しに統合します。")
+                self._warn(msg("daisy_warn_no_audio", title=sec.title))
                 merged[-1].chapters.extend(sec.chapters)
             else:
                 merged.append(sec)
@@ -333,14 +334,14 @@ class Daisy202Converter:
                 merged[1].title, merged[1].level = merged[0].title, 1
                 merged = merged[1:]
             else:
-                raise ConversionError("音声同期情報（SMIL）が見つかりません。")
+                raise ConversionError(msg("daisy_err_no_smil"))
 
         # 見出しレベルを ncc 用に整える（先頭は h1、レベル飛びは詰める）
         prev_level = 0
         for i, sec in enumerate(merged):
             level = 1 if i == 0 else sec.level
             if level > prev_level + 1:
-                self._warn(f"見出しレベルが飛んでいます（{prev_level}→{level}）: {sec.title}。{prev_level + 1} に詰めます。")
+                self._warn(msg("daisy_warn_level_skip", prev=prev_level, level=level, title=sec.title, fixed=prev_level + 1))
                 level = prev_level + 1
             sec.level = prev_level = level
         return merged
@@ -354,8 +355,8 @@ class Daisy202Converter:
                 if p.audio_href not in decoded:
                     src = self.reader.path(p.audio_href)
                     if not src.exists():
-                        raise ConversionError(f"音声ファイルがありません: {p.audio_href}")
-                    logger.info(f"音声をデコード中: {p.audio_href}")
+                        raise ConversionError(msg("daisy_err_audio_missing", path=p.audio_href))
+                    logger.info(msg("daisy_decoding", file=p.audio_href))
                     decoded[p.audio_href] = audio_split.decode_to_wav(
                         src, work / f"src{len(decoded):03d}.wav")
 
@@ -379,7 +380,7 @@ class Daisy202Converter:
             else:
                 s = sec_to_frame(pars[0].begin)
                 if s < last_start[href]:
-                    self._warn(f"音声の時刻が逆行しています（{pars[0].text_id}）。補正します。")
+                    self._warn(msg("daisy_warn_time_reversed", id=pars[0].text_id))
                     s = last_start[href]
             s = min(s, decoded[href].n_frames)
             starts.append(s)
@@ -392,9 +393,7 @@ class Daisy202Converter:
         empty = [sections[si].title for si in range(len(sections))
                  if sum(ends[ri] - starts[ri] for ri, r in enumerate(runs) if r[0] == si) <= 0]
         if empty:
-            raise ConversionError(
-                "音声の時刻情報が壊れているため、次の見出しの音声を切り出せません: "
-                + "、".join(empty) + "。EPUB を作り直してから変換してください。")
+            raise ConversionError(msg("daisy_err_broken_timing", titles=" / ".join(empty)))
 
         # 4. セクションごとに MP3 を書き出し、par を隙間なく並べたクリップを作る
         docs: list[SmilDoc] = []
@@ -443,7 +442,7 @@ class Daisy202Converter:
             speech = mathml_to_speech(mathml, SRE_LANG.get(self.lang[:2], "en"))
         except Exception as e:  # SRE 未導入など
             speech = " ".join("".join(math.itertext()).split())
-            self._warn(f"数式の読み上げテキスト生成に失敗したため、数式の文字列で代替します: {e}")
+            self._warn(msg("daisy_warn_math_fallback", error=e))
         self._math_cache[mathml] = speech
         return speech
 
@@ -463,7 +462,7 @@ class Daisy202Converter:
         if src_path.exists():
             shutil.copy2(src_path, self.output_dir / name)
         else:
-            self._warn(f"画像ファイルがありません: {path}")
+            self._warn(msg("daisy_warn_image_missing", path=path))
         self.image_names[path] = name
         return name
 
@@ -554,7 +553,7 @@ class Daisy202Converter:
     # ---- 全体 ----
     def convert(self) -> ConversionResult:
         sections = self.build_sections()
-        logger.info(f"見出し数: {len(sections)}")
+        logger.info(msg("daisy_heading_count", count=len(sections)))
         with tempfile.TemporaryDirectory(prefix="kert_daisy_") as tmp:
             docs = self.build_audio(sections, Path(tmp))
 
@@ -592,7 +591,7 @@ def convert_epub_to_daisy202(epub: Path, output_dir: Path | None = None,
     """
     epub = Path(epub)
     if not epub.exists():
-        raise ConversionError(f"入力が見つかりません: {epub}")
+        raise ConversionError(msg("daisy_err_input_missing", path=epub))
     if output_dir is None:
         output_dir = epub.with_name(f"{epub.stem if epub.is_file() else epub.name}_daisy")
     output_dir = Path(output_dir)
@@ -600,10 +599,10 @@ def convert_epub_to_daisy202(epub: Path, output_dir: Path | None = None,
         if overwrite and (output_dir / "ncc.html").exists():
             shutil.rmtree(output_dir)
         else:
-            raise ConversionError(f"出力フォルダが既に存在します: {output_dir}")
+            raise ConversionError(msg("daisy_err_output_exists", path=output_dir))
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.section("DAISY 2.02 変換")
+    logger.section(msg("daisy_section"))
     try:
         if epub.is_file():
             with tempfile.TemporaryDirectory(prefix="kert_epub_") as tmp:
@@ -615,5 +614,5 @@ def convert_epub_to_daisy202(epub: Path, output_dir: Path | None = None,
     except Exception:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise
-    logger.success(f"DAISY 2.02 を出力しました: {output_dir}（{len(list(output_dir.iterdir()))} ファイル, 総時間 {hms(result.total_time)}）")
+    logger.success(msg("daisy_done", path=output_dir, files=len(list(output_dir.iterdir())), time=hms(result.total_time)))
     return result

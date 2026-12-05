@@ -87,6 +87,21 @@ class InputFormat(Enum):
         return patterns[self]
 
 
+class OutputFormat(Enum):
+    """出力形式を表す列挙型。"""
+    EPUB3 = "epub3"
+    DAISY202 = "daisy202"
+    BOTH = "both"
+
+    @property
+    def wants_epub(self) -> bool:
+        return self in (OutputFormat.EPUB3, OutputFormat.BOTH)
+
+    @property
+    def wants_daisy(self) -> bool:
+        return self in (OutputFormat.DAISY202, OutputFormat.BOTH)
+
+
 class ProcessingMode(Enum):
     """処理モードを表す列挙型。"""
     SINGLE_FILE = "single"
@@ -137,6 +152,8 @@ class ProcessingContext:
     output_epub: str
     epub_lang: str
     keep_intermediate: bool
+    output_format: OutputFormat = OutputFormat.EPUB3
+    output_daisy: str = ""
 
     @classmethod
     def create(
@@ -145,7 +162,8 @@ class ProcessingContext:
         lang_config: LanguageConfig | None,
         keep_intermediate: bool,
         is_folder: bool = False,
-        mode_string: str = ""
+        mode_string: str = "",
+        output_format: OutputFormat = OutputFormat.EPUB3
     ) -> "ProcessingContext":
         """処理コンテキストを生成する。"""
         start_time = datetime.now()
@@ -165,6 +183,7 @@ class ProcessingContext:
             output_epub=str(output_dir / epub_name),
             epub_lang=lang_config.epub_lang if lang_config else "ja",
             keep_intermediate=keep_intermediate,
+            output_format=output_format,
         )
 
 
@@ -196,7 +215,22 @@ def _log_processing_end(ctx: ProcessingContext) -> None:
     logger.separator("=", 50)
     logger.info(msg("processing_end", time=end_time.strftime('%Y-%m-%d %H:%M:%S')))
     logger.info(msg("elapsed_time", time=elapsed_time))
-    logger.info(msg("output_file", path=ctx.output_epub))
+    if ctx.output_format.wants_epub:
+        logger.info(msg("output_file", path=ctx.output_epub))
+    if ctx.output_daisy:
+        logger.info(msg("output_daisy_folder", path=ctx.output_daisy))
+
+
+def _finalize_outputs(ctx: ProcessingContext) -> None:
+    """出力形式に応じて DAISY 2.02 へ変換し、不要になった EPUB を削除する。"""
+    if not ctx.output_format.wants_daisy:
+        return
+    from daisy import convert_epub_to_daisy202
+    epub_path = Path(ctx.output_epub)
+    result = convert_epub_to_daisy202(epub_path)
+    ctx.output_daisy = str(result.output_dir)
+    if not ctx.output_format.wants_epub:
+        epub_path.unlink(missing_ok=True)
 
 
 # =============================================================================
@@ -286,7 +320,12 @@ def _prompt_input(prompt: str = '') -> str:
     import sys
 
     if not sys.stdin.isatty():
-        result = input(prompt)
+        try:
+            result = input(prompt)
+        except EOFError:
+            # パイプ入力が尽きた場合は空入力（デフォルト選択）として扱う
+            print()
+            return ''
         # ESC 文字（\x1b）が含まれていたらキャンセル扱い
         if '\x1b' in result:
             raise _UserCancel
@@ -515,6 +554,14 @@ def _prompt_keep_intermediate(output_dir: Path) -> bool:
     return choice == 2
 
 
+def _prompt_output_format() -> OutputFormat:
+    """出力形式（EPUB3 / DAISY 2.02 / 両方）の選択を行う。"""
+    logger.separator("-")
+    options = [msg("opt_output_epub3"), msg("opt_output_daisy202"), msg("opt_output_both")]
+    choice = _prompt_choice(msg("select_output_format"), options, default=1)
+    return {1: OutputFormat.EPUB3, 2: OutputFormat.DAISY202, 3: OutputFormat.BOTH}[choice]
+
+
 # =============================================================================
 # 作業用フォルダ管理
 # =============================================================================
@@ -551,7 +598,8 @@ def process_single_file(
     is_xml: bool,
     lang_config: LanguageConfig | None,
     keep_intermediate: bool,
-    mode_string: str = ""
+    mode_string: str = "",
+    output_format: OutputFormat = OutputFormat.EPUB3,
 ) -> None:
     """単一ファイル（テキストまたはXML）からEPUBを生成する。"""
     source_path = Path(source_file)
@@ -561,7 +609,8 @@ def process_single_file(
     _validate_not_reserved(source_path.name)
 
     # コンテキスト生成
-    ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string)
+    ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string,
+                                   output_format=output_format)
     _log_processing_start(ctx.start_time)
 
     # メタデータとアダプター
@@ -588,6 +637,7 @@ def process_single_file(
 
     # 後処理
     _handle_intermediate_files(ctx.output_dir, ctx.keep_intermediate, INTERMEDIATE_FILES_SINGLE)
+    _finalize_outputs(ctx)
     _log_processing_end(ctx)
 
 
@@ -597,7 +647,8 @@ def process_folder(
     is_xml: bool,
     lang_config: LanguageConfig | None,
     keep_intermediate: bool,
-    mode_string: str = ""
+    mode_string: str = "",
+    output_format: OutputFormat = OutputFormat.EPUB3,
 ) -> None:
     """フォルダ内の複数ファイル（テキストまたはXML）からEPUBを生成する。"""
     folder_path = Path(source_folder)
@@ -606,7 +657,8 @@ def process_folder(
     _validate_folder_exists(folder_path)
 
     # コンテキスト生成
-    ctx = ProcessingContext.create(folder_path, lang_config, keep_intermediate, is_folder=True, mode_string=mode_string)
+    ctx = ProcessingContext.create(folder_path, lang_config, keep_intermediate, is_folder=True, mode_string=mode_string,
+                                   output_format=output_format)
     _log_processing_start(ctx.start_time)
 
     # メタデータ
@@ -662,6 +714,7 @@ def process_folder(
 
     # 後処理
     _handle_intermediate_files(ctx.output_dir, ctx.keep_intermediate, INTERMEDIATE_FILES_MULTI)
+    _finalize_outputs(ctx)
     _log_processing_end(ctx)
 
 
@@ -670,7 +723,8 @@ def process_commonmark_file(
     highlight_mode: str,
     lang_config: LanguageConfig | None,
     keep_intermediate: bool,
-    mode_string: str = ""
+    mode_string: str = "",
+    output_format: OutputFormat = OutputFormat.EPUB3,
 ) -> None:
     """CommonMarkファイルからEPUBを生成する。"""
     source_path = Path(source_file)
@@ -680,7 +734,8 @@ def process_commonmark_file(
     _validate_not_reserved(source_path.name)
 
     # コンテキスト生成
-    ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string)
+    ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string,
+                                   output_format=output_format)
     _log_processing_start(ctx.start_time)
 
     # メタデータとアダプター
@@ -716,6 +771,7 @@ def process_commonmark_file(
 
     # 後処理
     _handle_intermediate_files(ctx.output_dir, ctx.keep_intermediate, INTERMEDIATE_FILES_SINGLE)
+    _finalize_outputs(ctx)
     _log_processing_end(ctx)
 
 
@@ -724,7 +780,8 @@ def process_commonmark_folder(
     highlight_mode: str,
     lang_config: LanguageConfig | None,
     keep_intermediate: bool,
-    mode_string: str = ""
+    mode_string: str = "",
+    output_format: OutputFormat = OutputFormat.EPUB3,
 ) -> None:
     """フォルダ内の複数CommonMarkファイルからEPUBを生成する。"""
     folder_path = Path(source_folder)
@@ -733,7 +790,8 @@ def process_commonmark_folder(
     _validate_folder_exists(folder_path)
 
     # コンテキスト生成
-    ctx = ProcessingContext.create(folder_path, lang_config, keep_intermediate, is_folder=True, mode_string=mode_string)
+    ctx = ProcessingContext.create(folder_path, lang_config, keep_intermediate, is_folder=True, mode_string=mode_string,
+                                   output_format=output_format)
     _log_processing_start(ctx.start_time)
 
     # メタデータ
@@ -790,6 +848,7 @@ def process_commonmark_folder(
 
     # 後処理
     _handle_intermediate_files(ctx.output_dir, ctx.keep_intermediate, INTERMEDIATE_FILES_MULTI)
+    _finalize_outputs(ctx)
     _log_processing_end(ctx)
 
 
@@ -814,7 +873,8 @@ def process_pdf_to_epub(
     lang_config: LanguageConfig | None,
     keep_intermediate: bool,
     mode_string: str = "",
-    heading_mode: str = 'legal'
+    heading_mode: str = 'legal',
+    output_format: OutputFormat = OutputFormat.EPUB3,
 ) -> None:
     """PDFからEPUBを生成する。Markdownを中間ファイルとして常に保存する。"""
     source_path = Path(source_file)
@@ -825,7 +885,8 @@ def process_pdf_to_epub(
     from parsers.commonmark import get_book_title
 
     # コンテキスト生成
-    ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string)
+    ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string,
+                                   output_format=output_format)
     _log_processing_start(ctx.start_time)
 
     # Markdownを中間ファイルとして保存
@@ -872,6 +933,7 @@ def process_pdf_to_epub(
         if pdf_int_dir.exists():
             shutil.rmtree(pdf_int_dir)
 
+    _finalize_outputs(ctx)
     _log_processing_end(ctx)
 
 
@@ -949,8 +1011,10 @@ def _execute_processing(
             process_pdf_to_md(source, heading_mode=heading_mode)
         else:
             keep = _prompt_keep_intermediate(Path(source).parent)
+            output_format = _prompt_output_format()
             process_pdf_to_epub(source, highlight_mode, lang_config, keep,
-                                 mode_string=mode_string, heading_mode=heading_mode)
+                                 mode_string=mode_string, heading_mode=heading_mode,
+                                 output_format=output_format)
         return
 
     # 数式サポートを初期化（ソース解析前に実行）
@@ -967,18 +1031,20 @@ def _execute_processing(
         return
 
     keep = _prompt_keep_intermediate(Path(source).parent)
+    output_format = _prompt_output_format()
 
     # 入力形式と処理モードに応じた処理を実行
+    common = dict(mode_string=mode_string, output_format=output_format)
     if input_format == InputFormat.COMMONMARK_EXT:
         if is_folder:
-            process_commonmark_folder(source, highlight_mode, lang_config, keep, mode_string=mode_string)
+            process_commonmark_folder(source, highlight_mode, lang_config, keep, **common)
         else:
-            process_commonmark_file(source, highlight_mode, lang_config, keep, mode_string=mode_string)
+            process_commonmark_file(source, highlight_mode, lang_config, keep, **common)
     else:  # XML
         if is_folder:
-            process_folder(source, highlight_mode, is_xml=True, lang_config=lang_config, keep_intermediate=keep, mode_string=mode_string)
+            process_folder(source, highlight_mode, is_xml=True, lang_config=lang_config, keep_intermediate=keep, **common)
         else:
-            process_single_file(source, highlight_mode, is_xml=True, lang_config=lang_config, keep_intermediate=keep, mode_string=mode_string)
+            process_single_file(source, highlight_mode, is_xml=True, lang_config=lang_config, keep_intermediate=keep, **common)
 
 
 def main() -> None:

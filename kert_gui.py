@@ -16,6 +16,7 @@ from core.config import LANGUAGE_CONFIGS, get_language_config
 from core.messages import msg
 from main import (
     InputFormat,
+    OutputFormat,
     ProcessingMode,
     _check_voicevox_running,
     _detect_math_in_source,
@@ -160,20 +161,34 @@ class KertApp:
         ttk.Button(path_frame, text="パスをクリア / Clear Path",
                    command=lambda: self._path_var.set("")).grid(row=1, column=2, sticky="ew", pady=(2, 0))
 
+        # ── 出力形式 ──
+        out_frame = ttk.LabelFrame(self._root, text="出力形式 / Output Format")
+        out_frame.grid(row=5, column=0, sticky="ew", **pad)
+        self._out_var = tk.StringVar(value=OutputFormat.EPUB3.value)
+        self._out_buttons = []
+        for col, (of, label) in enumerate([
+            (OutputFormat.EPUB3,    "EPUB3"),
+            (OutputFormat.DAISY202, "DAISY 2.02"),
+            (OutputFormat.BOTH,     "EPUB3 + DAISY 2.02"),
+        ]):
+            btn = ttk.Radiobutton(out_frame, text=label, variable=self._out_var, value=of.value)
+            btn.grid(row=0, column=col, padx=6, pady=2)
+            self._out_buttons.append(btn)
+
         # ── 中間ファイル保持 ──
         self._keep_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             self._root, text="中間ファイルを残す / Keep intermediate files",
             variable=self._keep_var,
-        ).grid(row=5, column=0, sticky="w", **pad)
+        ).grid(row=6, column=0, sticky="w", **pad)
 
         # ── 実行ボタン ──
         self._run_btn = ttk.Button(self._root, text="実行 / Run", command=self._on_run)
-        self._run_btn.grid(row=6, column=0, pady=8)
+        self._run_btn.grid(row=7, column=0, pady=8)
 
         # ── ログ出力 ──
         log_frame = ttk.LabelFrame(self._root, text="ログ出力 / Log")
-        log_frame.grid(row=7, column=0, sticky="nsew", padx=8, pady=4)
+        log_frame.grid(row=8, column=0, sticky="nsew", padx=8, pady=4)
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
 
@@ -185,7 +200,7 @@ class KertApp:
         self._log_text.config(yscrollcommand=scrollbar.set)
 
         self._root.columnconfigure(0, weight=1)
-        self._root.rowconfigure(7, weight=1)
+        self._root.rowconfigure(8, weight=1)
 
         # ウィンドウ全面をドロップターゲットに登録
         self._root.drop_target_register(DND_FILES)
@@ -213,6 +228,11 @@ class KertApp:
             if mode == ProcessingMode.PDF_TO_MD.value:
                 self._mode_var.set(ProcessingMode.SINGLE_FILE.value)
             self._pdf_heading_frame.grid_remove()
+
+        # PDF → MD 変換のみの場合は出力形式を選べない
+        out_state = "disabled" if self._mode_var.get() == ProcessingMode.PDF_TO_MD.value else "normal"
+        for btn in self._out_buttons:
+            btn.config(state=out_state)
 
     # ------------------------------------------------------------------
     # ドロップ
@@ -283,6 +303,7 @@ class KertApp:
         mode = self._mode_var.get()
         keep = self._keep_var.get()
         heading_mode = self._pdf_heading_var.get()
+        output_format = OutputFormat(self._out_var.get())
 
         # VOICEVOX チェック（ja_JP のみ）
         if lang_config.tts_engine == "voicevox":
@@ -318,7 +339,7 @@ class KertApp:
 
         threading.Thread(
             target=self._run_pipeline,
-            args=(source, lang_config, fmt, mode, keep, heading_mode, mode_string),
+            args=(source, lang_config, fmt, mode, keep, heading_mode, mode_string, output_format),
             daemon=True,
         ).start()
 
@@ -337,6 +358,7 @@ class KertApp:
         keep: bool,
         heading_mode: str,
         mode_string: str,
+        output_format: OutputFormat,
     ) -> None:
         try:
             # 数式サポート初期化（PDF 以外）
@@ -351,19 +373,24 @@ class KertApp:
                     process_pdf_to_epub(
                         source, _HIGHLIGHT_MODE, lang_config, keep,
                         mode_string=mode_string, heading_mode=heading_mode,
+                        output_format=output_format,
                     )
             elif fmt == InputFormat.COMMONMARK_EXT:
                 if mode == ProcessingMode.FOLDER.value:
-                    process_commonmark_folder(source, _HIGHLIGHT_MODE, lang_config, keep, mode_string=mode_string)
+                    process_commonmark_folder(source, _HIGHLIGHT_MODE, lang_config, keep,
+                                              mode_string=mode_string, output_format=output_format)
                 else:
-                    process_commonmark_file(source, _HIGHLIGHT_MODE, lang_config, keep, mode_string=mode_string)
+                    process_commonmark_file(source, _HIGHLIGHT_MODE, lang_config, keep,
+                                            mode_string=mode_string, output_format=output_format)
             else:  # XML
                 if mode == ProcessingMode.FOLDER.value:
                     process_folder(source, _HIGHLIGHT_MODE, is_xml=True, lang_config=lang_config,
-                                   keep_intermediate=keep, mode_string=mode_string)
+                                   keep_intermediate=keep, mode_string=mode_string,
+                                   output_format=output_format)
                 else:
                     process_single_file(source, _HIGHLIGHT_MODE, is_xml=True, lang_config=lang_config,
-                                        keep_intermediate=keep, mode_string=mode_string)
+                                        keep_intermediate=keep, mode_string=mode_string,
+                                        output_format=output_format)
 
             self._result_queue.put((True, "処理が完了しました。"))
         except Exception as exc:
