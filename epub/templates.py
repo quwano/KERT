@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html import escape
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -27,10 +28,40 @@ def _format_smil_clock_value(seconds: float) -> str:
     str
         SMIL3 clock value形式（例: "0:01:23.456"）。
     """
+    if seconds < 0:
+        # 負の時間は SMIL clock value として不正（"-1:59:57.890" のような表記になる）
+        from core import logger
+        from core.messages import msg
+        logger.warning(msg("negative_time_clamped", seconds=f"{seconds:.3f}"))
+        seconds = 0.0
     hours = int(seconds // 3600)
     minutes = int((seconds % 3600) // 60)
     secs = seconds % 60
     return f"{hours}:{minutes:02d}:{secs:06.3f}"
+
+
+_CLIP_PATTERN = re.compile(r'clipBegin="([\d.]+)s"\s+clipEnd="([\d.]+)s"')
+
+
+def compute_clips_duration(smil_text: str) -> float:
+    """
+    SMIL（またはその par 断片）に含まれる音声クリップの合計再生時間を返す。
+
+    media:duration は Media Overlay の再生時間なので、各クリップの
+    clipEnd - clipBegin の合計で求める。クリップの順序が乱れていても
+    負の値にはならない。
+
+    Parameters
+    ----------
+    smil_text : str
+        SMIL 文書、または par 要素文字列を連結したもの。
+
+    Returns
+    -------
+    float
+        合計再生時間（秒）。
+    """
+    return sum(max(0.0, float(e) - float(b)) for b, e in _CLIP_PATTERN.findall(smil_text))
 
 
 # 画像ファイル拡張子からMIMEタイプへのマッピング
