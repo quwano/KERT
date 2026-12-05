@@ -10,7 +10,7 @@
 
 KERT ist ein Werkzeug, das aus Textdateien **DAISY4/EPUB3-E-Books mit Media Overlay (Audiosynchronisierung)** erzeugt. Es ist in Python geschrieben.
 
-Das erzeugte EPUB3 kann außerdem in das Format **DAISY 2.02** konvertiert und ausgegeben werden (siehe [Erzeugte DAISY-2.02-Struktur](#erzeugte-daisy-202-struktur)).
+Eine Ausgabe im Format **DAISY 2.02** ist ebenfalls möglich (siehe [Erzeugte DAISY-2.02-Struktur](#erzeugte-daisy-202-struktur)).
 
 Als Eingabeformate werden die **erweiterte CommonMark-Notation** (`.txt` / `.md`), das **XML-Format** (`.xml`) sowie das **PDF-Format** (`.pdf`) unterstützt.
 
@@ -65,7 +65,7 @@ Konfigurieren Sie die Einstellungen der Reihe nach und klicken Sie auf die Schal
 3. **Verarbeitungsmodus**: Einzeldatei / Ordner / PDF → nur MD auswählen
 4. **(nur PDF) Überschriftenerkennung**: Layout-basiert / Rechtliche Sprache / Nummeriert & Symbol auswählen
 5. **Pfad**: Pfad zur Eingabedatei oder zum Ordner eingeben (auch „参照... / Browse..."-Schaltfläche oder Drag & Drop ins Fenster möglich)
-6. **Ausgabeformat**: EPUB3 / DAISY 2.02 / EPUB3 + DAISY 2.02 auswählen
+6. **Ausgabeformat**: EPUB3/DAISY4 / DAISY 2.02 / EPUB3/DAISY4 + DAISY 2.02 auswählen
 7. **Zwischendateien**: „中間ファイルを残す / Keep intermediate files" aktivieren, um Dateien nach der Verarbeitung zu behalten
 
 Der Fortschritt wird während der Verarbeitung im Protokollbereich unten im Fenster angezeigt. Nach Abschluss erscheint ein Dialog.
@@ -650,7 +650,7 @@ Die von diesem Werkzeug erzeugten EPUB3-Dateien wurden in folgenden Umgebungen g
 
 ## Erzeugte DAISY-2.02-Struktur
 
-Wenn als Ausgabeformat „DAISY 2.02" oder „EPUB3 + DAISY 2.02" gewählt ist, wird das erzeugte EPUB3 in einen DAISY-2.02-Ordner (Volltext und Vollaudio, audioFullText) konvertiert. Diese Funktion ist für Player gedacht, die DAISY 2.02, aber kein EPUB3 unterstützen, wie z. B. [ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/).
+Wenn als Ausgabeformat „DAISY 2.02" oder „EPUB3/DAISY4 + DAISY 2.02" gewählt ist, wird das erzeugte EPUB3 in einen DAISY-2.02-Ordner (Volltext und Vollaudio, audioFullText) konvertiert. Diese Funktion ist für Player gedacht, die DAISY 2.02, aber kein EPUB3 unterstützen, wie z. B. [ChattyBooks](https://www.sciaccess.net/jp/ChattyBooks/).
 
 ```
 mybook_311_20250219143000_daisy/

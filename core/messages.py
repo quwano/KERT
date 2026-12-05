@@ -72,9 +72,9 @@ MESSAGES: dict[str, dict[str, str]] = {
 
         # 出力形式
         "select_output_format": "出力形式を選択してください:",
-        "opt_output_epub3": "EPUB3（デフォルト）",
+        "opt_output_epub3": "EPUB3/DAISY4（デフォルト）",
         "opt_output_daisy202": "DAISY 2.02（ChattyBooks 等向け）",
-        "opt_output_both": "EPUB3 と DAISY 2.02 の両方",
+        "opt_output_both": "EPUB3/DAISY4 と DAISY 2.02 の両方",
         "output_daisy_folder": "生成フォルダ（DAISY 2.02）: {path}",
 
         # DAISY 2.02 変換
@@ -264,9 +264,9 @@ MESSAGES: dict[str, dict[str, str]] = {
 
         # Output format
         "select_output_format": "Select output format:",
-        "opt_output_epub3": "EPUB3 (default)",
+        "opt_output_epub3": "EPUB3/DAISY4 (default)",
         "opt_output_daisy202": "DAISY 2.02 (for ChattyBooks etc.)",
-        "opt_output_both": "Both EPUB3 and DAISY 2.02",
+        "opt_output_both": "Both EPUB3/DAISY4 and DAISY 2.02",
         "output_daisy_folder": "Output folder (DAISY 2.02): {path}",
 
         # DAISY 2.02 conversion

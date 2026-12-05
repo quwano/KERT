@@ -167,9 +167,9 @@ class KertApp:
         self._out_var = tk.StringVar(value=OutputFormat.EPUB3.value)
         self._out_buttons = []
         for col, (of, label) in enumerate([
-            (OutputFormat.EPUB3,    "EPUB3"),
+            (OutputFormat.EPUB3,    "EPUB3/DAISY4"),
             (OutputFormat.DAISY202, "DAISY 2.02"),
-            (OutputFormat.BOTH,     "EPUB3 + DAISY 2.02"),
+            (OutputFormat.BOTH,     "EPUB3/DAISY4 + DAISY 2.02"),
         ]):
             btn = ttk.Radiobutton(out_frame, text=label, variable=self._out_var, value=of.value)
             btn.grid(row=0, column=col, padx=6, pady=2)
