@@ -22,6 +22,7 @@ from epub.packaging import (
 from core.exceptions import FileNotFoundError_, NoContentError
 from parsers.source_adapter import CommonMarkSourceAdapter
 from epub.templates import (
+    compute_clips_duration,
     ChapterInfo,
     generate_xhtml_chapter,
     generate_xhtml_chapter_with_heading_level,
@@ -483,8 +484,8 @@ def build_commonmark_epub(
             )
         )
 
-        # セクションの再生時間を計算
-        duration = end_time - start_time
+        # セクションの再生時間を計算（SMIL のクリップ合計）
+        duration = compute_clips_duration(smil_content)
 
         # ファイル書き出し
         with open(oebps / "text" / f"{section.id}.xhtml", "w", encoding="utf-8") as f:
@@ -663,8 +664,6 @@ def build_commonmark_multi_epub(
             smil_pars: list[str] = []
             xhtml_paragraphs: list[str] = []
 
-            # セクション開始時間を記録
-            start_time = tg_intervals[tg_index][1] if tg_index < len(tg_intervals) else 0.0
 
             # 見出しの処理（元のマークダウンテキストを使用してprocess_paragraphで変換）
             heading_raw = section.heading.title_raw or section.heading.title
@@ -721,8 +720,7 @@ def build_commonmark_multi_epub(
                         xhtml_paragraphs.append(para_p)
 
             # セクション終了時間を記録
-            end_time = tg_intervals[tg_index - 1][2] if tg_index > 0 else 0.0
-            duration = end_time - start_time
+            duration = compute_clips_duration("".join(smil_pars))
 
             # XHTML生成
             xhtml_content = generate_xhtml_chapter_with_heading_level(

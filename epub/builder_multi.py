@@ -21,6 +21,7 @@ from epub.packaging import (
 )
 from audio.textgrid.utils import extract_textgrid_intervals
 from epub.templates import (
+    compute_clips_duration,
     ChapterInfo,
     generate_xhtml_chapter,
     generate_xhtml_chapter_with_heading_level,
@@ -209,8 +210,6 @@ def _build_multi_xml_sections_epub(
             smil_pars: list[str] = []
             xhtml_paragraphs: list[str] = []
 
-            # セクション開始時間を記録
-            start_time = tg_intervals[tg_index][1] if tg_index < len(tg_intervals) else 0.0
 
             # 見出しの処理（XSLT由来のspan付きXHTML）
             if section.title_xhtml:
@@ -245,8 +244,7 @@ def _build_multi_xml_sections_epub(
                     xhtml_paragraphs.append(para_p)
 
             # セクション終了時間を記録
-            end_time = tg_intervals[tg_index - 1][2] if tg_index > 0 else 0.0
-            duration = end_time - start_time
+            duration = compute_clips_duration("".join(smil_pars))
 
             # XHTML生成（見出しレベルに応じたタグを使用）
             heading_level = section.level if section.level > 0 else 1
