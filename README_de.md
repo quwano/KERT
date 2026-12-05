@@ -667,7 +667,7 @@ mybook_311_20250219143000_daisy/
 
 - Die Überschriftenhierarchie wird aus dem EPUB3-Inhaltsverzeichnis (nav.xhtml) übernommen.
 - Hervorhebungssynchronisierung auf Satzzeichenebene, Ruby, Tabellen und Bilder werden wie im EPUB3 ausgegeben.
-- Mathematische Formeln (MathML) können in DAISY 2.02 nicht angezeigt werden und werden daher durch ihren Sprachtext (erzeugt von speech-rule-engine) ersetzt.
+- Mathematische Formeln (MathML) können in DAISY 2.02 nicht angezeigt werden und werden daher durch ihren Sprachtext (erzeugt von speech-rule-engine) ersetzt. Für Japanisch wird der englische Sprachtext verwendet, da speech-rule-engine Japanisch nicht unterstützt (siehe [Unterstützte Sprachen für mathematische Sprachausgabe](#unterstützte-sprachen-für-mathematische-sprachausgabe)).
 - Die Ausgabe ist nur ein Ordner (kein ZIP). Kopieren Sie beim Import in einen Player den gesamten Ordner.
 
 ### Getestete Umgebungen für DAISY 2.02
