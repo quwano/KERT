@@ -54,7 +54,7 @@ _MAX_CONTIGUOUS_GAP = 0.05
 _MAX_UNCONFIRMED_GAP = 8
 
 # マッチング時にスキップする文字（スペース・句読点・括弧等）
-_MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・\-"\'""'']')
+_MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・…‥«»“”„‘’\-"\'""'']')
 
 
 def _normalize_for_matching(text: str) -> str:
@@ -1645,6 +1645,8 @@ class _SpanMatch:
     data_yomi: str | None
     span_content: str
     open_tag: str  # 開始タグ部分（置換用）
+    start: int  # paragraph内での開始位置
+    end: int  # paragraph内での終了位置（</span>の直後）
 
 
 def _extract_data_index_spans(paragraph: str) -> list[_SpanMatch]:
@@ -1677,9 +1679,43 @@ def _extract_data_index_spans(paragraph: str) -> list[_SpanMatch]:
             else:
                 i += 1
         span_content = paragraph[content_start:i]
-        results.append(_SpanMatch(data_index, data_yomi, span_content, open_tag))
+        results.append(_SpanMatch(data_index, data_yomi, span_content, open_tag, m.start(), i + 7))
         pos = i + 7  # skip past </span>
     return results
+
+
+def _is_symbol_only_span(match: _SpanMatch) -> bool:
+    """読み上げる内容のない、句読点・括弧だけのspanかどうか。"""
+    if match.data_yomi or '<img' in match.span_content or '<math' in match.span_content:
+        return False
+    reading = TextNormalizer.to_reading(_extract_span_reading(match.span_content))
+    return not _normalize_for_matching(reading)
+
+
+def _merge_symbol_only_spans(paragraph: str) -> str:
+    """句読点・括弧だけのspanを、直前に隣接するspanにまとめる。
+
+    XSLTは句読点ごとに分割するため、「本当？」、は「本当？ と 」、 に分かれる。
+    後者は読み上げられず音声が付かないので、CommonMark入力と同じく前のspanに含める。
+    """
+    merged = ""
+    pos = 0
+    previous: _SpanMatch | None = None
+    for match in _extract_data_index_spans(paragraph):
+        merged += paragraph[pos:match.start]
+        adjacent = previous is not None and match.start == pos
+        if (
+            adjacent
+            and '<img' not in previous.span_content
+            and '<math' not in previous.span_content
+            and _is_symbol_only_span(match)
+        ):
+            merged = merged.removesuffix('</span>') + match.span_content + '</span>'
+        else:
+            merged += paragraph[match.start:match.end]
+            previous = match
+        pos = match.end
+    return merged + paragraph[pos:]
 
 
 def _normalize_tg_word(word: str) -> str:
@@ -1736,6 +1772,7 @@ def process_xml_paragraph(
     import re
 
     smil_pars: list[str] = []
+    paragraph = _merge_symbol_only_spans(paragraph)
     result = paragraph
 
     # TGワードが複数spanにまたがる場合のキャリーオーバー
@@ -1778,6 +1815,8 @@ def process_xml_paragraph(
         clip_begin: float | None = None
         clip_end: float = 0.0
         matched_text = ""
+        # 直前に消費した<unk>がspanの残り全体を読み上げているとみなせる場合True
+        unk_covers_rest = False
 
         # 前のspanで部分消費されたTGワードのキャリーオーバー処理
         if tg_carry and span_reading_clean:
@@ -1813,6 +1852,14 @@ def process_xml_paragraph(
             if not tg_word_norm:
                 tg_index += 1
                 continue
+
+            # spanの残りを読み上げた<unk>の後は、切れ目なく続く<unk>だけを同じspanに含める。
+            # 間が空いた後のトークンは次のspanや段落の発話なので、ここで取り込むと
+            # 音声区間が重なり、次の先頭（項番号の「2」等）が二重に再生されてしまう
+            if unk_covers_rest and not (
+                tg_word == "<unk>" and tg_begin - clip_end < _MAX_CONTIGUOUS_GAP
+            ):
+                break
 
             # <unk> はスキップしてタイミング蓄積 + 対応テキストを matched_text に加算
             if tg_word == "<unk>":
@@ -1868,6 +1915,8 @@ def process_xml_paragraph(
                             search_start = pos + 1
                         if best_pos > 0:
                             matched_text += remaining_clean[:best_pos]
+                        elif next_word_norm not in remaining_clean:
+                            unk_covers_rest = True
                 continue
 
             # スペース・句読点を除去した残りテキストでマッチング

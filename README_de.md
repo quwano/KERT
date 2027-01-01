@@ -127,9 +127,13 @@ Inhalt von Kapitel 1.
 Inhalt von Abschnitt 1.
 ```
 
-- `#` wird zum Buchtitel (h1).
+- `#` wird zur Überschrift der obersten Ebene (h1).
+- Der Titel des Buches wird aus `title` in der [Metadatendatei (metadata.txt)](#metadatendatei-metadatatxt) übernommen, nicht aus einer Überschrift.
 - `##` und darüber hinaus werden als Kapitel und Abschnitte strukturiert.
-- Dateien ohne Überschriften können ebenfalls verarbeitet werden (in diesem Fall wird der Titel aus metadata.txt verwendet).
+- Überschriften derselben Ebene können mehrfach verwendet werden, z. B. ein `#` pro Kapitel. Die Kapitel erscheinen in der geschriebenen Reihenfolge.
+- Text vor der ersten Überschrift wird zu einem Anfangskapitel ohne Überschrift (YAML-Frontmatter am Dateianfang wird übersprungen).
+- Dateien ohne Überschriften können ebenfalls verarbeitet werden.
+- Im Inhaltsverzeichnis erscheint ein Kapitel ohne Überschrift unter dem Buchtitel (im Ordnermodus unter dem Dateinamen).
 
 #### Formatierungsnotation
 
@@ -289,6 +293,8 @@ Sie können eine PDF auch als Markdown-Datei (`.md`) exportieren, ohne Audio ode
 ### Metadatendatei (metadata.txt)
 
 Eine Textdatei mit bibliografischen Informationen (Titel, Autor usw.) für das EPUB. **Der Titel ist erforderlich.**
+
+Der Titel des Buches (z. B. der Name in der Bibliothek des Readers) wird unabhängig vom Eingabeformat immer aus `title` in dieser Datei übernommen. Überschriften im Quelltext (`#` oder `title1`) werden nicht als Buchtitel verwendet.
 
 #### Dateibenennungsregeln
 

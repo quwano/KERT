@@ -174,7 +174,8 @@ class CommonMarkSourceAdapter(SourceAdapter):
             all_paragraphs: list[str] = []
             for section in self._sections:
                 # 見出しも段落として追加（読み上げ用）
-                all_paragraphs.append(section.heading.title)
+                if not section.heading.is_implicit:
+                    all_paragraphs.append(section.heading.title)
                 for para in section.paragraphs:
                     if isinstance(para, str):
                         all_paragraphs.append(para)

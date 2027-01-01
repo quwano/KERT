@@ -46,7 +46,9 @@ class HeadingInfo:
     title_xhtml: str              # XHTML形式（h1-h5用）
     title_raw: str = ""           # 元のマークダウンテキスト（process_paragraph用）
     content: list[str | TableData] = field(default_factory=list)   # この見出し配下の段落
-    children: list['HeadingInfo'] = field(default_factory=list)    # 子見出し
+    children: list['HeadingInfo'] = field(default_factory=list)    # 子見出し（ルートには同レベル以上の見出しも入る）
+    is_implicit: bool = False     # 原稿にない見出し（見出しのない本文用）。読み上げも本文への表示もしない
+    preamble: list[str | TableData] = field(default_factory=list)  # 最初の見出しより前の段落（ルートのみ）
 
 
 @dataclass
@@ -169,7 +171,8 @@ def parse_commonmark(file_path: str) -> tuple[HeadingInfo | None, list[str]]:
     Notes
     -----
     見出しの階層構造を構築し、各見出しの配下にある段落を
-    content属性に格納します。
+    content属性に格納します。最初の見出しより前の段落は、ルートの
+    preamble属性に格納します（先頭のYAMLフロントマターは除く）。
     """
     if not Path(file_path).exists():
         raise FileNotFoundError(f"ファイルが見つかりません: {file_path}")
@@ -180,15 +183,21 @@ def parse_commonmark(file_path: str) -> tuple[HeadingInfo | None, list[str]]:
     if not lines:
         return None, []
 
+    first_heading = next((n for n, line in enumerate(lines) if extract_heading(line)), None)
+    if first_heading is None:
+        return None, lines
+
     # 見出しと段落を解析
     headings: list[HeadingInfo] = []
-    current_heading: HeadingInfo | None = None
+    # 最初の見出しが現れるまでの段落は、仮の見出しに集める
+    before_headings = HeadingInfo(level=1, title="", title_xhtml="", is_implicit=True)
+    current_heading: HeadingInfo = before_headings
 
     # 数式プレースホルダー置換（MathProcessorが設定されている場合）
     from mathconv.converter import get_current_processor
     math_proc = get_current_processor()
 
-    i = 0
+    i = _skip_front_matter(lines, first_heading)
     while i < len(lines):
         line = lines[i]
         heading_info = extract_heading(line)
@@ -215,8 +224,7 @@ def parse_commonmark(file_path: str) -> tuple[HeadingInfo | None, list[str]]:
             current_heading = new_heading
             i += 1
 
-        elif (current_heading is not None and
-              _is_pipe_row(line) and
+        elif (_is_pipe_row(line) and
               i + 1 < len(lines) and
               _is_table_separator(lines[i + 1])):
             # GFMパイプテーブルを検出: この行がヘッダー、次行がセパレータ
@@ -240,7 +248,7 @@ def parse_commonmark(file_path: str) -> tuple[HeadingInfo | None, list[str]]:
             )
             current_heading.content.append(table)
 
-        elif current_heading is not None:
+        else:
             # 通常の段落
             if line.strip():  # 空行以外
                 # 数式を含む段落のプレースホルダー置換
@@ -248,17 +256,31 @@ def parse_commonmark(file_path: str) -> tuple[HeadingInfo | None, list[str]]:
                     line = math_proc.substitute(line)
                 current_heading.content.append(line)
             i += 1
-        else:
-            # 見出しが出現する前の行は無視
-            i += 1
-
-    if not headings:
-        return None, lines
 
     # 階層構造を構築
     root = _build_hierarchy(headings)
+    if any(_has_content(p) for p in before_headings.content):
+        root.preamble = before_headings.content
 
     return root, lines
+
+
+def _skip_front_matter(lines: list[str], first_heading: int) -> int:
+    """先頭にYAMLフロントマター（--- で囲まれた部分）があれば、その次の行番号を返す。"""
+    if lines[0].strip() == "---":
+        for n in range(1, first_heading):
+            if lines[n].strip() == "---":
+                return n + 1
+    return 0
+
+
+def _has_content(paragraph: str | TableData) -> bool:
+    """表や画像、または読み上げる文字を含む段落かどうか（区切り線などの記号だけの行を除く）。"""
+    return (
+        isinstance(paragraph, TableData)
+        or paragraph.lstrip().startswith("![")
+        or any(ch.isalnum() for ch in _process_line_for_reading(paragraph))
+    )
 
 
 def _build_hierarchy(headings: list[HeadingInfo]) -> HeadingInfo:
@@ -286,10 +308,9 @@ def _build_hierarchy(headings: list[HeadingInfo]) -> HeadingInfo:
         while stack and stack[-1].level >= heading.level:
             stack.pop()
 
-        if stack:
-            # 親の子として追加
-            stack[-1].children.append(heading)
-        # else: ルートと同レベルまたは上位の見出し（通常は発生しない）
+        # 親の子として追加。ルートと同レベルまたは上位の見出しは親がないため、
+        # ルートの子にする（章は出現順に並び、目次の階層は各見出しのlevelで決まる）
+        (stack[-1] if stack else root).children.append(heading)
 
         stack.append(heading)
 
@@ -329,6 +350,11 @@ def split_into_sections(root: HeadingInfo) -> list[Section]:
         for child in heading.children:
             _traverse(child)
 
+    if root.preamble:
+        # 最初の見出しより前の本文。タイトルはEPUB生成時に補う
+        _traverse(HeadingInfo(
+            level=root.level, title="", title_xhtml="", content=root.preamble, is_implicit=True
+        ))
     _traverse(root)
     return sections
 
@@ -356,9 +382,10 @@ def generate_reading_text(sections: list[Section]) -> str:
 
     for section in sections:
         # 見出しを読み用に変換
-        heading_reading = _process_line_for_reading(section.heading.title_raw or section.heading.title)
-        if heading_reading.strip():
-            lines.append(heading_reading)
+        if not section.heading.is_implicit:
+            heading_reading = _process_line_for_reading(section.heading.title_raw or section.heading.title)
+            if heading_reading.strip():
+                lines.append(heading_reading)
 
         # 段落を読み用に変換
         for para in section.paragraphs:
