@@ -7,7 +7,7 @@ from pathlib import Path
 
 from core import logger
 from core.messages import msg
-from text.common import change_suffix, strip_formatting, TextNormalizer
+from text.common import BRACKET_SPACE, change_suffix, strip_formatting, TextNormalizer
 from core.config import (
     MFA_DICTIONARY_MODEL,
     MFA_ACOUSTIC_MODEL,
@@ -78,6 +78,8 @@ def _normalize_text_for_mfa(text: str) -> str:
     result = strip_formatting(text)
     # TextNormalizerで一括正規化（括弧は含めない - MFAでは不要）
     result = TextNormalizer.normalize_all(result, include_brackets=False)
+    # 括弧用の空白を通常の空白に統一
+    result = result.replace(BRACKET_SPACE, ' ')
     # ハイフンをスペースに置換（"a-毛織物"等の複合トークンを分割してMFAが個別認識可能にする）
     result = result.replace('-', ' ')
     return result

@@ -547,11 +547,13 @@ Defines how special characters are converted for TTS/MFA audio alignment. Built-
 
 ```json
 {
-  "〔": "",
-  "〕": "",
+  "〔": " ",
+  "〕": " ",
   "①": "いち"
 }
 ```
+
+Brackets (`（）` `()` `「」` `『』` `〔〕` `〈〉` `《》` `【】`) are replaced with a space so that the words on either side are not run together and misread. With VOICEVOX, the pause this causes is shortened (see `BRACKET_PAUSE_LENGTH` in `core/config.py`). Set a bracket to `""` to remove it instead.
 
 Set a character to `""` to remove it from the reading text (useful for characters MFA cannot handle). Set it to a reading string to override the built-in reading.
 
@@ -640,6 +642,8 @@ book.epub
 ```
 
 During playback, highlighted text is displayed with a yellow background using the CSS class `.-epub-media-overlay-active`.
+
+Body text is highlighted in units that end at a punctuation mark (`。` `、` `．` `，` `.` `,` `！` `？` `!` `?`). The units are the same for CommonMark and XML input.
 
 To change the highlight color, edit the `background-color` and `color` values in `CSS_CONTENT` in `epub/packaging.py`.
 

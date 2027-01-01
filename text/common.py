@@ -3,6 +3,14 @@ import re
 from pathlib import Path
 
 
+# 括弧を置き換える空白（U+2009）。本文中の通常の空白と区別するための目印で、
+# 語の区切りは保ったまま、VOICEVOXの間だけを短くするために使う（audio/tts.py）
+BRACKET_SPACE = "\u2009"
+
+# 読み上げテキストで BRACKET_SPACE に置き換える括弧
+READING_BRACKETS = "（）()「」『』〔〕〈〉《》【】"
+
+
 def _load_reading_map_config() -> dict:
     """resources/reading_map.json を読み込んでユーザー定義の読みマップを返す。"""
     config_path = Path(__file__).parent.parent / "resources" / "reading_map.json"
@@ -68,11 +76,9 @@ class TextNormalizer:
         # 全角数字（段落番号などで使用）
         "１": "いち", "２": "に", "３": "さん", "４": "よん", "５": "ご",
         "６": "ろく", "７": "なな", "８": "はち", "９": "きゅう", "０": "ぜろ",
-        # 括弧類（MFAが認識できないため除去、丸括弧はスペース化でVOICEVOXの単語境界を維持）
-        "（": " ", "）": " ",  # 全角丸括弧
-        "(": " ", ")": " ",    # 半角丸括弧
-        "「": "", "」": "",  # 鉤括弧
-        "『": "", "』": "",  # 二重鉤括弧
+        # 括弧類（MFAが認識できないため空白に置き換える。除去すると前後の語がつながり、
+        # VOICEVOXが「令和「平成」七年」を「レエワヘエナリ」のように読み誤る）
+        **dict.fromkeys(READING_BRACKETS, BRACKET_SPACE),
         # 丸数字
         "①": "いち", "②": "に", "③": "さん", "④": "よん", "⑤": "ご",
         "⑥": "ろく", "⑦": "なな", "⑧": "はち", "⑨": "きゅう", "⑩": "じゅう",
@@ -90,6 +96,11 @@ class TextNormalizer:
     }
     # resources/reading_map.json の内容で拡張・上書き（ユーザー編集可）
     READING_MAP.update(_load_reading_map_config())
+    # 設定ファイルで括弧に通常の空白を指定した場合も、括弧用の空白として扱う
+    for _ch in READING_BRACKETS:
+        if READING_MAP[_ch] == " ":
+            READING_MAP[_ch] = BRACKET_SPACE
+    del _ch
 
     @classmethod
     def to_reading(cls, text: str) -> str:
@@ -141,6 +152,15 @@ class TextNormalizer:
         for src, dst in cls.HYPHEN_MAP.items():
             result = result.replace(src, dst)
         return result
+
+    @classmethod
+    def normalize_apostrophes(cls, text: str) -> str:
+        """曲線アポストロフィ（U+2019）を直線の ' に統一する（マッチング用）。
+
+        MFAは「I’ll」を「i'll」として出力するため、揃えないと一致しない。
+        1文字対1文字の置換なので、読み位置→元テキスト位置の変換には影響しない。
+        """
+        return text.replace("\u2019", "'")
 
     @classmethod
     def normalize_brackets(cls, text: str) -> str:

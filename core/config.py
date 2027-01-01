@@ -81,6 +81,7 @@ MFA_ENV_NAME = "mfa"  # Conda環境名
 
 # --- VOICEVOX設定 ---
 VOICEVOX_BASE_URL = "http://localhost:50021"  # VOICEVOXエンジンのベースURL
+BRACKET_PAUSE_LENGTH = 0.08  # 括弧の位置に入る間の長さ（秒）。句読点の間には影響しない
 DEFAULT_SPEAKER_ID = 109  # デフォルトのスピーカーID（109 = 東北イタコ）
 
 

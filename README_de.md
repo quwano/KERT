@@ -547,11 +547,13 @@ Definiert, wie Sonderzeichen für TTS/MFA-Audioausrichtung konvertiert werden. D
 
 ```json
 {
-  "〔": "",
-  "〕": "",
+  "〔": " ",
+  "〕": " ",
   "①": "いち"
 }
 ```
+
+Klammern (`（）` `()` `「」` `『』` `〔〕` `〈〉` `《》` `【】`) werden durch ein Leerzeichen ersetzt, damit die benachbarten Wörter nicht zusammengezogen und falsch gelesen werden. Bei VOICEVOX wird die dadurch entstehende Pause verkürzt (siehe `BRACKET_PAUSE_LENGTH` in `core/config.py`). Mit `""` wird eine Klammer stattdessen entfernt.
 
 `""` bedeutet, das Zeichen aus dem Vorlesetext zu entfernen (nützlich für Zeichen, die MFA nicht verarbeiten kann). Ein Zeichenkettenwert überschreibt die eingebaute Lesung.
 
@@ -640,6 +642,8 @@ book.epub
 ```
 
 Während der Wiedergabe wird hervorgehobener Text mit gelbem Hintergrund über die CSS-Klasse `.-epub-media-overlay-active` angezeigt.
+
+Der Text wird in Einheiten hervorgehoben, die jeweils an einem Satzzeichen (`。` `、` `．` `，` `.` `,` `！` `？` `!` `?`) enden. Die Einteilung ist für CommonMark und XML gleich.
 
 Um die Hervorhebungsfarbe zu ändern, bearbeiten Sie die Werte `background-color` und `color` in `CSS_CONTENT` in `epub/packaging.py`.
 

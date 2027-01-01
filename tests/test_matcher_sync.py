@@ -1,0 +1,137 @@
+"""句読点単位マッチングの回帰テスト。
+
+実行: python -m unittest tests.test_matcher_sync
+"""
+import re
+import unittest
+
+from audio.textgrid.matcher import _resync_tg_index, match_text_to_textgrid_punctuation
+
+
+def run(text: str, words: str) -> list[tuple[str, float, float] | str]:
+    """wordsを1語1秒のトークンとして照合し、(spanの文字列, 開始, 終了)を返す。
+
+    spanの外に残ったテキストは文字列のまま返す。
+    """
+    tokens = [(w, float(i), float(i + 1)) for i, w in enumerate(words.split())]
+    spans, pars, _, _ = match_text_to_textgrid_punctuation(
+        text, tokens, 0, 0, "w", "x.xhtml", "a.mp3"
+    )
+    clips = [tuple(float(v) for v in re.findall(r'clip(?:Begin|End)="([\d.]+)', p)) for p in pars]
+    result: list = []
+    for s in spans:
+        m = re.fullmatch(r'<span id="[^"]+">(.*)</span>', s, re.S)
+        result.append((m.group(1), *clips.pop(0)) if m else s)
+    return result
+
+
+class UnmatchedTokenTest(unittest.TestCase):
+    """照合できないトークンがあっても、本文がspanの外に残らないこと。"""
+
+    def test_curly_apostrophe(self):
+        self.assertEqual(
+            run("I’ll go, he said.", "i'll go he said"),
+            [("I’ll go,", 0, 2), (" he said.", 2, 4)],
+        )
+
+    def test_unmatched_token_at_group_head(self):
+        self.assertEqual(
+            run("御釈迦様は極楽のふちを、歩く。", "X は 極楽 の ふち を 歩く"),
+            [("御釈迦様は極楽のふちを、", 0, 6), ("歩く。", 6, 7)],
+        )
+
+    def test_extra_token_does_not_abort_paragraph(self):
+        self.assertEqual(
+            run("朝に、昼に、夜に。", "X 朝 に 昼 に 夜 に"),
+            [("朝に、", 1, 3), ("昼に、", 3, 5), ("夜に。", 5, 7)],
+        )
+
+
+class ClosingBracketTest(unittest.TestCase):
+    """閉じ括弧の直後の句読点でも区切られること。"""
+
+    def test_comma_after_bracket(self):
+        self.assertEqual(
+            run("それは「斜陽」、『人間失格』だ。", "それ は 斜陽 人間失格 だ"),
+            [("それは「斜陽」、", 0, 3), ("『人間失格』だ。", 3, 5)],
+        )
+
+    def test_comma_after_round_bracket(self):
+        self.assertEqual(
+            run("彼は（昨日）、来た。", "彼 は 昨日 来た"),
+            [("彼は（昨日）、", 0, 3), ("来た。", 3, 4)],
+        )
+
+    def test_period_inside_and_comma_outside(self):
+        self.assertEqual(
+            run("法（以下「法」という。）、政令。", "法 以下 法 と いう 政令"),
+            [("法（以下「法」という。）、", 0, 5), ("政令。", 5, 6)],
+        )
+
+    def test_bracket_followed_by_text_is_unchanged(self):
+        self.assertEqual(
+            run("小説「斜陽」を読む。", "小説 斜陽 を 読む"),
+            [("小説「斜陽」を読む。", 0, 4)],
+        )
+
+
+class DelimiterTest(unittest.TestCase):
+    """XML入力と同じ文字で区切られること。"""
+
+    def test_question_and_exclamation(self):
+        self.assertEqual(
+            run("本当ですか？はい、そうです！また。", "本当 です か はい そう です また"),
+            [("本当ですか？", 0, 3), ("はい、", 3, 4), ("そうです！", 4, 6), ("また。", 6, 7)],
+        )
+
+    def test_question_inside_bracket_before_comma(self):
+        self.assertEqual(
+            run("「本当？」、と聞いた。", "本当 と 聞いた"),
+            [("「本当？」、", 0, 1), ("と聞いた。", 1, 3)],
+        )
+
+
+class DistantMatchTest(unittest.TestCase):
+    """照合できないトークンが、先にある同じ文字列へ飛ばないこと。"""
+
+    def test_does_not_jump_to_same_string_ahead(self):
+        # 2番目のトークンが「極楽」ではなく「に」になっている
+        self.assertEqual(
+            run("或日の極楽の朝、池を見て、地獄に落ちた。",
+                "或日 の に の 朝 池 を 見て 地獄 に 落ちた"),
+            [("或日の極楽の朝、", 0, 5), ("池を見て、", 5, 8), ("地獄に落ちた。", 8, 11)],
+        )
+
+    def test_does_not_match_inside_latin_word(self):
+        self.assertEqual(
+            run("Well tomorrow, go to him.", "well to go to him"),
+            [("Well tomorrow,", 0, 2), ("go to him.", 2, 5)],
+        )
+
+    def test_resync_ignores_leading_quote(self):
+        # 段落先頭の引用符のために、先の<unk>の後ろへ飛ばないこと
+        words = "gut nacht hans er sagt <unk> gut nacht hans schlaf gut".split()
+        tokens = [(w, float(i), float(i + 1)) for i, w in enumerate(words)]
+        for quote in "»“「":
+            with self.subTest(quote=quote):
+                self.assertEqual(_resync_tg_index(quote + "Gut Nacht, Hans.", tokens, 0), 0)
+
+
+class UnknownTokenTest(unittest.TestCase):
+    """MFAが認識できない<unk>の直後の区切り文字でも区切られること。"""
+
+    def test_period_and_bracket_after_unk(self):
+        self.assertEqual(
+            run("「下りろ。」と喚いた。", "<unk> と 喚いた"),
+            [("「下りろ。", 0, 1), ("」と喚いた。", 1, 3)],
+        )
+
+    def test_comma_and_space_after_unk(self):
+        self.assertEqual(
+            run("als er schimpfte, wurde er rot.", "als er <unk> wurde er rot"),
+            [("als er schimpfte,", 0, 3), (" wurde er rot.", 3, 6)],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

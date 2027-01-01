@@ -99,6 +99,9 @@ def normalize_xhtml_text(xhtml: str) -> str:
     # 特殊文字を読み仮名に変換（MFAとの整合性のため。normalize_textと同じ処理）
     result = TextNormalizer.to_reading(result)
 
+    # MFAの出力に合わせてアポストロフィを統一
+    result = TextNormalizer.normalize_apostrophes(result)
+
     # 括弧の正規化
     result = (result
               .replace("（", "(").replace("）", ")")

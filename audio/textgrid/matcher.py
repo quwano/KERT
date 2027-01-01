@@ -37,8 +37,18 @@ from core.config import PUNCTUATION_CHARS
 PUNCTUATION = set(PUNCTUATION_CHARS)
 
 # 区切り文字（句読点単位モードで使用）
-# 日本語: 。、，  英語等: .,
-SENTENCE_DELIMITERS = set("。、，.,")
+# XML入力のXSLT分割と同じ文字を使い、入力形式によってハイライト単位が変わらないようにする
+SENTENCE_DELIMITERS = set(PUNCTUATION_CHARS)
+
+# 閉じ括弧・閉じ引用符（直後に句読点が続く場合、句読点と一緒にspanへ取り込む）
+# 半角の ) ] は書式記法と区別できないため含めない
+CLOSING_BRACKETS = set("」』）〕】》〉”’»«“")
+
+# 区切り文字と次の単語の間に現れる括弧・引用符（半角括弧は書式記法と区別できないため除く）
+_BOUNDARY_MARKS = CLOSING_BRACKETS | set("「『（〔【《〈‘„")
+
+# 次のトークンで確認できないときに、読み飛ばしを認める文字数の上限
+_MAX_UNCONFIRMED_GAP = 8
 
 # マッチング時にスキップする文字（スペース・句読点・括弧等）
 _MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・\-"\'""'']')
@@ -313,6 +323,32 @@ def _adjust_orig_start_for_bracket(text: str, orig_start: int) -> int:
         if FRAME_PATTERN.match(remaining) or UNDERLINE_PATTERN.match(remaining):
             return orig_start - 1
     return orig_start
+
+
+def _extend_over_closing_brackets(text: str, pos: int) -> int:
+    """posから閉じ括弧が続き、その直後に句読点がある場合、句読点の後の位置を返す。
+
+    例: 「斜陽」、 の「陽」の直後 → 「、」の直後
+    該当しない場合（閉じ括弧の後に本文が続く等）はposをそのまま返す。
+    """
+    end = pos
+    while True:
+        cur = end
+        while cur < len(text) and text[cur] in CLOSING_BRACKETS:
+            cur += 1
+        if cur == end or cur >= len(text) or text[cur] not in PUNCTUATION:
+            return end
+        while cur < len(text) and text[cur] in PUNCTUATION:
+            cur += 1
+        end = cur
+
+
+def _trim_trailing_marks(text: str) -> str:
+    """末尾の空白・括弧・引用符を除いた文字列を返す。"""
+    end = len(text)
+    while end > 0 and (text[end - 1].isspace() or text[end - 1] in _BOUNDARY_MARKS):
+        end -= 1
+    return text[:end]
 
 
 def has_unclosed_formatting(text: str) -> bool:
@@ -830,7 +866,12 @@ def match_text_to_textgrid_punctuation(
             # 次の認識済み単語を探す
             if next_known_idx < len(tg_intervals):
                 next_known_word = normalize_text(tg_intervals[next_known_idx][0]).lower()
-                next_word_pos = remaining.find(next_known_word)
+                next_word_pos = _find_token_position(
+                    remaining, next_known_word, tg_intervals, next_known_idx, min_gap=1
+                )
+                if next_word_pos == -1:
+                    # 確認できる位置がない場合は、最初に現れる位置を使う
+                    next_word_pos = remaining.find(next_known_word)
                 if next_word_pos > 0:
                     # 現在位置から次の単語までのテキストを処理
                     orig_start, orig_end = get_range_func(text, reading_pos, next_word_pos)
@@ -843,6 +884,15 @@ def match_text_to_textgrid_punctuation(
 
                     group_clip_end = unk_end_time
                     reading_pos += next_word_pos
+
+                    # 区切り文字の後に空白や括弧が続く場合（例: 「。」と」の「」」）は、
+                    # 区切り文字までをこのグループとし、残りは次のグループに回す
+                    trimmed = _trim_trailing_marks(unk_text)
+                    if trimmed and trimmed[-1] in SENTENCE_DELIMITERS:
+                        tail = unk_text[len(trimmed):]
+                        reading_pos -= len(TextNormalizer.to_reading(tail))
+                        unk_text = trimmed
+                        orig_end = orig_start + len(trimmed)
 
                     # 区切り文字で終わっているかチェック
                     # ただし、未閉じの書式記法がある場合は区切らない（XMLは除く）
@@ -897,7 +947,7 @@ def match_text_to_textgrid_punctuation(
             tg_index = next_known_idx
             continue
 
-        idx = remaining.find(tg_word_normalized)
+        idx = _find_token_position(remaining, tg_word_normalized, tg_intervals, tg_index)
 
         if idx != -1:
             # マッチした単語の元テキストでの範囲を計算
@@ -953,10 +1003,14 @@ def match_text_to_textgrid_punctuation(
                     break  # ]{.frame}や]{.underline}の一部
                 end_pos += 1
 
+            # 閉じ括弧を挟んで句読点が続く場合（例: 「斜陽」、）も取り込む
+            end_pos = _extend_over_closing_brackets(text, end_pos)
+
             group_clip_end = clip_end
 
             # 読みテキストでの位置を更新（句読点も含めて）
-            punct_count = end_pos - orig_word_end
+            # 括弧は読みテキストで除去または空白化されるため、読みの長さで数える
+            punct_count = len(TextNormalizer.to_reading(text[orig_word_end:end_pos]))
             reading_pos = word_reading_start + word_reading_len + punct_count
             tg_index += 1
 
@@ -981,17 +1035,27 @@ def match_text_to_textgrid_punctuation(
                 orig_skip_start, orig_skip_end = get_range_func(text, reading_pos, skip_len)
                 skipped_text = text[orig_skip_start:orig_skip_end]
 
+                # スキップテキストは、照合できなかったトークンが読み上げている部分とみなし、
+                # その発話区間ごとグループに含める（span外に残すとハイライトされない）
+                if group_clip_begin is None and skipped_text.strip():
+                    group_clip_begin = clip_begin
+                    group_orig_start = orig_skip_start
                 if group_clip_begin is not None:
-                    # グループ進行中: スキップテキストをグループに含める
-                    pass  # group_orig_start は変更しない（グループ継続）
-                elif skipped_text.strip():
-                    # グループ未開始: スキップテキストをタイミングなしで出力
-                    if is_xml:
-                        spans.append(skipped_text)
-                    else:
-                        spans.append(escape_with_formatting(skipped_text))
+                    group_clip_end = clip_end
 
                 reading_pos = next_reading_match_pos
+                tg_index += 1
+
+                # スキップテキストが区切り文字で終わっていればグループを閉じる
+                skipped_body = skipped_text.rstrip()
+                if skipped_body and skipped_body[-1] in SENTENCE_DELIMITERS and not skipped_body.endswith('{.'):
+                    group_end = orig_skip_start + len(skipped_body)
+                    if is_xml or not has_unclosed_formatting(text[group_orig_start:group_end]):
+                        _flush_group(group_end)
+            elif next_reading_match_pos == reading_pos:
+                # 後続のトークンが現在位置で一致する場合、現在のトークンは余分なので読み飛ばす
+                if group_clip_begin is not None:
+                    group_clip_end = clip_end
                 tg_index += 1
             else:
                 # 現在のテキスト内に今後のマッチがない場合、ループを抜ける
@@ -1224,13 +1288,10 @@ def _resync_tg_index(
     if not text_reading.strip():
         return tg_index
 
-    # 先頭の空白と箇条書き記号等を除去（◇・●■□▪▸►など）
-    # これらの記号はTextGridには含まれないため、マッチング前に除去する
-    import re
-    # 先頭の空白（全角・半角）を除去
-    text_reading = text_reading.lstrip()
-    # 箇条書き記号を除去
-    text_reading = re.sub(r'^[◇◆●○■□▪▫▸►・\-\*]+\s*', '', text_reading)
+    # 先頭の空白と記号（◇・●■□▪▸►や、引用符「»」「“」、括弧など）を除去
+    # これらの記号はTextGridには含まれないため、残すと正しい位置でも不一致とみなされ、
+    # 離れた位置へ誤って同期してしまう
+    text_reading = re.sub(r'^[\W_]+', '', text_reading)
 
     if not text_reading.strip():
         return tg_index
@@ -1377,6 +1438,81 @@ def _resync_tg_index(
     return best_match_idx
 
 
+def _count_speakable(text: str) -> int:
+    """読み上げられる文字（文字・数字）の数を返す。空白・記号は数えない。"""
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def _is_latin_letter(ch: str) -> bool:
+    """ラテン文字（ウムラウト等を含む）かどうか。"""
+    return ch.isalpha() and ch < "\u0250"
+
+
+def _find_token_position(
+    remaining: str,
+    word: str,
+    tg_intervals: list[tuple[str, float, float]],
+    tg_index: int,
+    min_gap: int = 0,
+) -> int:
+    """
+    トークンの本文中の位置を、離れた同じ文字列への誤一致を避けて探す。
+
+    単純なfind()では、本来の位置で一致しなかったトークンが先の同じ文字列
+    （「に」や "a" 等）に飛び、間の本文を読み飛ばしてしまう。そこで:
+    - ラテン文字の単語の途中には一致させない（"to" と "tomorrow" 等）
+    - 本文を読み飛ばす場合は、次のトークンも直後で一致することを確かめる
+
+    Parameters
+    ----------
+    remaining : str
+        現在位置以降の読みテキスト。
+    word : str
+        正規化済みのトークン。
+    tg_intervals : list[tuple[str, float, float]]
+        TextGridインターバルのリスト。
+    tg_index : int
+        wordのインデックス。次のトークンの確認に使用する。
+    min_gap : int
+        読み飛ばす文字数の下限。直前に<unk>があり、必ず本文が残る場合は1。
+
+    Returns
+    -------
+    int
+        remaining内での位置。見つからない場合は-1。
+    """
+    if not word:
+        return -1
+
+    next_word = ""
+    if tg_index + 1 < len(tg_intervals) and tg_intervals[tg_index + 1][0] != "<unk>":
+        next_word = normalize_text(tg_intervals[tg_index + 1][0]).lower()
+
+    pos = remaining.find(word)
+    while pos != -1:
+        end = pos + len(word)
+        inside_word = (
+            (pos > 0 and _is_latin_letter(word[0]) and _is_latin_letter(remaining[pos - 1]))
+            or (end < len(remaining) and _is_latin_letter(word[-1]) and _is_latin_letter(remaining[end]))
+        )
+        gap = _count_speakable(remaining[:pos])
+        if not inside_word and gap >= min_gap:
+            if gap == 0:
+                return pos
+            after = remaining[end:]
+            # 次のトークンまでの記号・空白を除く
+            next_start = next((i for i, ch in enumerate(after) if ch.isalnum()), len(after))
+            if next_start == len(after):
+                return pos  # 段落の最後の単語（次のトークンは次の段落に属する）
+            if next_word:
+                if after.startswith(next_word) or after.startswith(next_word, next_start):
+                    return pos
+            elif gap <= _MAX_UNCONFIRMED_GAP:
+                return pos  # 次が<unk>等で確認できない場合は、近い位置だけ認める
+        pos = remaining.find(word, pos + 1)
+    return -1
+
+
 def _find_next_match_position(
     remaining: str,
     reading_pos: int,
@@ -1409,8 +1545,10 @@ def _find_next_match_position(
         次のマッチ位置。見つからない場合は-1。
     """
     for future_idx in range(tg_index + 1, min(tg_index + lookahead, len(tg_intervals))):
+        if tg_intervals[future_idx][0] == "<unk>":
+            continue
         future_word = normalize_text(tg_intervals[future_idx][0]).lower()
-        future_pos = remaining.find(future_word)
+        future_pos = _find_token_position(remaining, future_word, tg_intervals, future_idx)
         if future_pos != -1:
             return reading_pos + future_pos
     return -1
@@ -1601,6 +1739,7 @@ def process_xml_paragraph(
         # TextGrid側（文字起こし）はto_reading済みなので、span側も同じ読みに揃える
         # （揃えないと①②③等がTextGrid側の「いち」「に」等と一致せずマッチに失敗する）
         span_reading = TextNormalizer.normalize_all(TextNormalizer.to_reading(span_reading), include_brackets=True)
+        span_reading = TextNormalizer.normalize_apostrophes(span_reading)
         # マッチング用にスペース・句読点を除去した版
         span_reading_clean = _normalize_for_matching(span_reading)
 

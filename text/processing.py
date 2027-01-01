@@ -80,6 +80,8 @@ def normalize_text(text: str) -> str:
     result = TextNormalizer.to_reading(result)
     # TextNormalizerで一括正規化（括弧を含む）
     result = TextNormalizer.normalize_all(result, include_brackets=True)
+    # MFAの出力に合わせてアポストロフィを統一
+    result = TextNormalizer.normalize_apostrophes(result)
     # 数式プレースホルダーを音声テキストに展開
     from mathconv.converter import get_current_processor
     math_proc = get_current_processor()
