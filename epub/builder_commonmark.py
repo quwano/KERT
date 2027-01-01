@@ -5,12 +5,13 @@ CommonMarkファイルからMedia Overlay付きEPUB3を生成するモジュー�
 EPUB3電子書籍を生成します。
 """
 import shutil
+from html import escape
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from core import logger
 from core.messages import msg
-from parsers.commonmark import Section, TableData
+from parsers.commonmark import HeadingInfo, Section, TableData
 from text.common import IMAGE_ONLY_PAT
 from epub.packaging import (
     create_epub_structure,
@@ -539,6 +540,15 @@ def build_commonmark_epub(
     logger.info(msg("epub_duration", duration=total_duration))
 
 
+def _untitled_section(title: str, adapter: CommonMarkSourceAdapter) -> list[Section]:
+    """見出しのないファイルの全段落を、titleをタイトルとする1つのセクションにする。"""
+    paragraphs = adapter.get_paragraphs()
+    if not paragraphs:
+        return []
+    heading = HeadingInfo(level=1, title=title, title_xhtml=escape(title))
+    return [Section(id="chapter1", heading=heading, paragraphs=list(paragraphs))]
+
+
 def build_commonmark_multi_epub(
     book_title: str,
     adapters: list[CommonMarkSourceAdapter],
@@ -646,7 +656,9 @@ def build_commonmark_multi_epub(
         tg_intervals, _ = extract_textgrid_intervals(textgrid_path)
 
         # このファイルのセクションを処理
-        sections = adapter.get_sections()
+        # 見出しがないファイルは、ファイル名をタイトルとする1つの章にまとめる
+        has_headings = adapter.has_headings()
+        sections = adapter.get_sections() if has_headings else _untitled_section(base_name, adapter)
         span_id = 0
         tg_index = 0
 
@@ -666,22 +678,25 @@ def build_commonmark_multi_epub(
 
 
             # 見出しの処理（元のマークダウンテキストを使用してprocess_paragraphで変換）
-            heading_raw = section.heading.title_raw or section.heading.title
-            heading_p, heading_smil, span_id, tg_index = process_paragraph(
-                heading_raw, tg_intervals, tg_index, span_id,
-                element_prefix, xhtml_path, audio_path_rel,
-                highlight_mode=highlight_mode,
-                is_xml=False
-            )
-            smil_pars.extend(heading_smil)
+            # 見出しがないファイルのタイトルは読み上げられないため、本文には出力しない
+            h_content = None
+            if has_headings:
+                heading_raw = section.heading.title_raw or section.heading.title
+                heading_p, heading_smil, span_id, tg_index = process_paragraph(
+                    heading_raw, tg_intervals, tg_index, span_id,
+                    element_prefix, xhtml_path, audio_path_rel,
+                    highlight_mode=highlight_mode,
+                    is_xml=False
+                )
+                smil_pars.extend(heading_smil)
 
-            # 見出しのコンテンツを抽出
-            if heading_p:
-                h_content = heading_p.strip()
-                if h_content.startswith("<p>") and h_content.endswith("</p>"):
-                    h_content = h_content[3:-4]
-            else:
-                h_content = escape_with_formatting(heading_raw)
+                # 見出しのコンテンツを抽出
+                if heading_p:
+                    h_content = heading_p.strip()
+                    if h_content.startswith("<p>") and h_content.endswith("</p>"):
+                        h_content = h_content[3:-4]
+                else:
+                    h_content = escape_with_formatting(heading_raw)
 
             # 本文段落の処理
             for paragraph in section.paragraphs:
