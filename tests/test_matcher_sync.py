@@ -117,5 +117,21 @@ class DistantMatchTest(unittest.TestCase):
                 self.assertEqual(_resync_tg_index(quote + "Gut Nacht, Hans.", tokens, 0), 0)
 
 
+class UnknownTokenTest(unittest.TestCase):
+    """MFAが認識できない<unk>の直後の区切り文字でも区切られること。"""
+
+    def test_period_and_bracket_after_unk(self):
+        self.assertEqual(
+            run("「下りろ。」と喚いた。", "<unk> と 喚いた"),
+            [("「下りろ。", 0, 1), ("」と喚いた。", 1, 3)],
+        )
+
+    def test_comma_and_space_after_unk(self):
+        self.assertEqual(
+            run("als er schimpfte, wurde er rot.", "als er <unk> wurde er rot"),
+            [("als er schimpfte,", 0, 3), (" wurde er rot.", 3, 6)],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

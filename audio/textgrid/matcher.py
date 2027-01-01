@@ -44,6 +44,9 @@ SENTENCE_DELIMITERS = set(PUNCTUATION_CHARS)
 # 半角の ) ] は書式記法と区別できないため含めない
 CLOSING_BRACKETS = set("」』）〕】》〉”’»«“")
 
+# 区切り文字と次の単語の間に現れる括弧・引用符（半角括弧は書式記法と区別できないため除く）
+_BOUNDARY_MARKS = CLOSING_BRACKETS | set("「『（〔【《〈‘„")
+
 # 次のトークンで確認できないときに、読み飛ばしを認める文字数の上限
 _MAX_UNCONFIRMED_GAP = 8
 
@@ -338,6 +341,14 @@ def _extend_over_closing_brackets(text: str, pos: int) -> int:
         while cur < len(text) and text[cur] in PUNCTUATION:
             cur += 1
         end = cur
+
+
+def _trim_trailing_marks(text: str) -> str:
+    """末尾の空白・括弧・引用符を除いた文字列を返す。"""
+    end = len(text)
+    while end > 0 and (text[end - 1].isspace() or text[end - 1] in _BOUNDARY_MARKS):
+        end -= 1
+    return text[:end]
 
 
 def has_unclosed_formatting(text: str) -> bool:
@@ -873,6 +884,15 @@ def match_text_to_textgrid_punctuation(
 
                     group_clip_end = unk_end_time
                     reading_pos += next_word_pos
+
+                    # 区切り文字の後に空白や括弧が続く場合（例: 「。」と」の「」」）は、
+                    # 区切り文字までをこのグループとし、残りは次のグループに回す
+                    trimmed = _trim_trailing_marks(unk_text)
+                    if trimmed and trimmed[-1] in SENTENCE_DELIMITERS:
+                        tail = unk_text[len(trimmed):]
+                        reading_pos -= len(TextNormalizer.to_reading(tail))
+                        unk_text = trimmed
+                        orig_end = orig_start + len(trimmed)
 
                     # 区切り文字で終わっているかチェック
                     # ただし、未閉じの書式記法がある場合は区切らない（XMLは除く）
