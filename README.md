@@ -127,7 +127,8 @@ Chapter 1 content.
 Section 1 content.
 ```
 
-- `#` becomes the book title (h1).
+- `#` becomes the top-level heading (h1).
+- The title of the book is taken from `title` in the [metadata file (metadata.txt)](#metadata-file-metadatatxt), not from a heading.
 - `##` and beyond are structured as chapters and sections.
 - Headings of the same level can be used repeatedly, such as one `#` per chapter. Chapters appear in the order written.
 - Text before the first heading becomes an opening chapter without a heading (YAML front matter at the top is skipped).
@@ -292,6 +293,8 @@ You can export a PDF as a Markdown file (`.md`) without generating audio or an E
 ### Metadata File (metadata.txt)
 
 A text file containing bibliographic information (title, author, etc.) for the EPUB. **The title is required.**
+
+The title of the book (the name shown in a reader's library, for example) is always taken from `title` in this file, whatever the input format. Headings in the source (`#` or `title1`) are not used as the title of the book.
 
 #### File Naming Rules
 

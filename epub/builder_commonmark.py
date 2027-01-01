@@ -441,8 +441,7 @@ def build_commonmark_epub(
         )
         return
 
-    # book_titleは最初の見出しのことがあり、目次で次の章と重なるため、メタデータのタイトルを優先する
-    sections = _with_titles(adapter.get_sections(), metadata.title if metadata else book_title)
+    sections = _with_titles(adapter.get_sections(), book_title)
 
     if not sections:
         raise NoContentError("処理するセクションがありません。")

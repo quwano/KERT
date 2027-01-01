@@ -32,7 +32,6 @@ from audio.pipeline import generate_audio_with_textgrid
 from epub.builder import build_complete_epub
 from epub.builder_multi import build_multi_epub
 from epub.builder_commonmark import build_commonmark_epub, build_commonmark_multi_epub
-from parsers.commonmark import get_book_title
 from parsers.source_adapter import SourceAdapter, CommonMarkSourceAdapter
 
 
@@ -742,12 +741,6 @@ def process_commonmark_file(
     metadata = load_metadata_for_single_file(source_file)
     adapter = CommonMarkSourceAdapter(source_file)
 
-    # 書籍タイトル
-    if adapter.has_headings():
-        book_title = get_book_title(adapter.get_heading_hierarchy())
-    else:
-        book_title = metadata.title if metadata else "Untitled"
-
     # 音声生成
     audio_txt = f"{AUDIO_BASE_NAME}.txt"
     wav_file = f"{AUDIO_BASE_NAME}{PRIMARY_SOUND_SUFFIX}"
@@ -759,7 +752,7 @@ def process_commonmark_file(
 
     # EPUB生成
     build_commonmark_epub(
-        book_title=book_title,
+        book_title=metadata.title,
         adapter=adapter,
         output_epub=ctx.output_epub,
         textgrid_path=textgrid_file,
@@ -882,7 +875,6 @@ def process_pdf_to_epub(
 
     from parsers.source_adapter import PDFSourceAdapter
     from epub.builder_commonmark import build_commonmark_epub
-    from parsers.commonmark import get_book_title
 
     # コンテキスト生成
     ctx = ProcessingContext.create(source_path, lang_config, keep_intermediate, mode_string=mode_string,
@@ -899,10 +891,6 @@ def process_pdf_to_epub(
     # メタデータ（PDFと同じディレクトリのmetadata.txt）
     metadata = load_metadata_for_single_file(source_file)
 
-    # 書籍タイトル
-    heading_root = adapter.get_heading_hierarchy()
-    book_title = get_book_title(heading_root) if heading_root else (metadata.title if metadata else source_path.stem)
-
     # 音声生成
     audio_txt = f"{AUDIO_BASE_NAME}.txt"
     wav_file = f"{AUDIO_BASE_NAME}{PRIMARY_SOUND_SUFFIX}"
@@ -914,7 +902,7 @@ def process_pdf_to_epub(
 
     # EPUB生成
     build_commonmark_epub(
-        book_title=book_title,
+        book_title=metadata.title,
         adapter=adapter,
         output_epub=ctx.output_epub,
         textgrid_path=textgrid_file,

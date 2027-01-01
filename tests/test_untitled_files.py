@@ -13,7 +13,6 @@ from pathlib import Path
 
 import textgrid
 
-from core.metadata_reader import BookMetadata
 from epub.builder import build_complete_epub
 from epub.builder_commonmark import build_commonmark_epub, build_commonmark_multi_epub
 from epub.builder_multi import build_multi_epub
@@ -102,9 +101,8 @@ class UntitledCommonMarkTest(_EpubTestCase):
     def test_text_before_first_heading_becomes_a_chapter(self):
         adapter = self._write_source("audio", "本文\n\n# です\n")
         with contextlib.redirect_stdout(io.StringIO()):
-            # main.pyは、見出しがあれば最初の見出しを書籍タイトルとして渡す
-            build_commonmark_epub("です", adapter, "o.epub", Path("audio.TextGrid"), Path("audio.mp3"),
-                                  "punctuation", BookMetadata(title="本の名前"), "ja")
+            build_commonmark_epub("本の名前", adapter, "o.epub", Path("audio.TextGrid"), Path("audio.mp3"),
+                                  "punctuation", None, "ja")
         self.assertEqual(self._titles()[1], ["本の名前", "です"])
         with zipfile.ZipFile("o.epub") as z:
             first, second = (z.read(f"OEBPS/text/chapter{n}.xhtml").decode() for n in (1, 2))
