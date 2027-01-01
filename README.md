@@ -643,6 +643,8 @@ book.epub
 
 During playback, highlighted text is displayed with a yellow background using the CSS class `.-epub-media-overlay-active`.
 
+Body text is highlighted in units that end at a punctuation mark (`。` `、` `．` `，` `.` `,` `！` `？` `!` `?`). The units are the same for CommonMark and XML input.
+
 To change the highlight color, edit the `background-color` and `color` values in `CSS_CONTENT` in `epub/packaging.py`.
 
 ### Tested Environments

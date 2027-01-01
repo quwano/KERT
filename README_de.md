@@ -643,6 +643,8 @@ book.epub
 
 Während der Wiedergabe wird hervorgehobener Text mit gelbem Hintergrund über die CSS-Klasse `.-epub-media-overlay-active` angezeigt.
 
+Der Text wird in Einheiten hervorgehoben, die jeweils an einem Satzzeichen (`。` `、` `．` `，` `.` `,` `！` `？` `!` `?`) enden. Die Einteilung ist für CommonMark und XML gleich.
+
 Um die Hervorhebungsfarbe zu ändern, bearbeiten Sie die Werte `background-color` und `color` in `CSS_CONTENT` in `epub/packaging.py`.
 
 ### Getestete Umgebungen

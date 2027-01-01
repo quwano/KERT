@@ -644,6 +644,8 @@ book.epub
 
 再生中のハイライト表示は、CSS クラス `.-epub-media-overlay-active` によって黄色背景で表示されます。
 
+本文は、句読点（`。` `、` `．` `，` `.` `,` `！` `？` `!` `?`）ごとに区切ってハイライトします。区切り方は CommonMark と XML で共通です。
+
 ハイライトの色を変更したい場合は、`epub/packaging.py` の `CSS_CONTENT` 内にある `background-color` と `color` の値を編集してください。
 
 ### 動作確認環境

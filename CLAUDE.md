@@ -97,6 +97,9 @@ book_YYYYMMDDHHMMSS_daisy/
 ```bash
 # メイン処理（全パイプライン実行）
 python main.py
+
+# 回帰テスト
+python -m unittest tests.test_matcher_sync tests.test_bracket_pause
 ```
 
 ## フォルダ構成
@@ -147,6 +150,10 @@ KERT/
 │   ├── epub_to_daisy202.py    # EPUB3 → DAISY 2.02 変換ツール
 │   ├── split_commonmark.py    # CommonMarkファイル分割ツール
 │   └── unwrap_lines.py        # 行結合ツール
+├── tests/                     # 回帰テスト（標準ライブラリのunittest）
+│   ├── __init__.py
+│   ├── test_matcher_sync.py   # 句読点単位マッチング
+│   └── test_bracket_pause.py  # 括弧の空白化と間の短縮（VOICEVOX不要）
 └── resources/                 # リソースファイル
     ├── xml_to_audio_txt.xsl   # XML→読み上げテキスト変換用XSLT
     ├── xml_to_xhtml.xsl       # XML→XHTML変換用XSLT
@@ -267,7 +274,7 @@ XMLスキーマ（document_schema.xsd）に準拠。`title1`〜`title5`で階層
 ### audio/textgrid/matcher.py の設計パターン
 - **Strategy Pattern**: `MatchingStrategy`抽象基底クラスを使用
   - `WordMatchingStrategy`: 単語単位ハイライト
-  - `PunctuationMatchingStrategy`: 句読点単位ハイライト（`。、，.,`まで）— 現在UIではこちらに固定
+  - `PunctuationMatchingStrategy`: 句読点単位ハイライト（`core/config.py`の`PUNCTUATION_CHARS`まで。XML入力と共通）— 現在UIではこちらに固定
 - **MatchingState**: 処理状態を保持するデータクラス
 - **UnkTokenProcessor**: MFA未認識単語(`<unk>`)の処理を担当
 - **TextGridMatcher**: ファサードクラス
