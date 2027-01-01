@@ -99,7 +99,7 @@ book_YYYYMMDDHHMMSS_daisy/
 python main.py
 
 # 回帰テスト
-python -m unittest tests.test_matcher_sync tests.test_matcher_xml tests.test_bracket_pause
+python -m unittest tests.test_matcher_sync tests.test_matcher_xml tests.test_xml_titles tests.test_bracket_pause
 ```
 
 ## フォルダ構成
@@ -154,6 +154,7 @@ KERT/
 │   ├── __init__.py
 │   ├── test_matcher_sync.py   # 句読点単位マッチング（CommonMark）
 │   ├── test_matcher_xml.py    # XML入力のマッチング
+│   ├── test_xml_titles.py     # 見出しのないXMLのタイトル
 │   └── test_bracket_pause.py  # 括弧の空白化と間の短縮（VOICEVOX不要）
 └── resources/                 # リソースファイル
     ├── xml_to_audio_txt.xsl   # XML→読み上げテキスト変換用XSLT
@@ -247,7 +248,7 @@ XMLスキーマ（document_schema.xsd）に準拠。`title1`〜`title5`で階層
 | 入力形式 | 単一ファイル | 複数ファイル |
 |---------|-------------|-------------|
 | CommonMark | `#`〜`#####`の階層構造（なければメタデータタイトルのみ） | 各ファイルの見出し階層を結合 |
-| XML | `title1`〜`title5`の階層構造（なければメタデータタイトルのみ） | 各ファイルの`title1`〜`title5`階層を結合 |
+| XML | `title1`〜`title5`の階層構造（なければメタデータタイトルのみ） | 各ファイルの`title1`〜`title5`階層を結合（見出しのないファイルはファイル名） |
 
 ## システム要件
 

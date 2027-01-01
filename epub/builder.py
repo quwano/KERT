@@ -88,6 +88,8 @@ def _build_xml_sections_epub(
 
     for sec_idx, section in enumerate(sections, 1):
         chapter_id = f"chapter{sec_idx}"
+        # 見出しがない場合は書籍タイトルを使う（titleと目次の項目は空にできない）
+        section_title = section.title_text.strip() or book_title
         xhtml_path = f"../text/{chapter_id}.xhtml"
         audio_path = f"../audio/{audio_filename}"
         element_prefix = f"{chapter_id}_w"
@@ -134,7 +136,7 @@ def _build_xml_sections_epub(
         # XHTML生成（見出しレベルに応じたタグを使用）
         heading_level = section.level if section.level > 0 else 1
         xhtml_content = generate_xhtml_chapter_with_heading_level(
-            title=section.title_text,
+            title=section_title,
             paragraphs=xhtml_paragraphs,
             heading_level=heading_level,
             heading_content=h_content,
@@ -158,14 +160,14 @@ def _build_xml_sections_epub(
         # nav用タイトルはプレーンテキスト（title_xhtmlはspan付きなのでnav不向き）
         chapter_info = ChapterInfo(
             id=chapter_id,
-            title=section.title_text,
+            title=section_title,
             duration=duration,
             level=heading_level,
             audio_filename=audio_filename
         )
         chapters.append(chapter_info)
 
-        logger.info(msg("epub_chapter_done", id=chapter_id, title=section.title_text))
+        logger.info(msg("epub_chapter_done", id=chapter_id, title=section_title))
 
     if not chapters:
         raise NoContentError("処理できるセクションがありませんでした。")
