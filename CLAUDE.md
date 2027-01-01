@@ -99,7 +99,7 @@ book_YYYYMMDDHHMMSS_daisy/
 python main.py
 
 # 回帰テスト
-python -m unittest tests.test_matcher_sync tests.test_matcher_xml tests.test_untitled_files tests.test_bracket_pause
+python -m unittest tests.test_matcher_sync tests.test_matcher_xml tests.test_untitled_files tests.test_commonmark_parse tests.test_bracket_pause
 ```
 
 ## フォルダ構成
@@ -155,6 +155,7 @@ KERT/
 │   ├── test_matcher_sync.py   # 句読点単位マッチング（CommonMark）
 │   ├── test_matcher_xml.py    # XML入力のマッチング
 │   ├── test_untitled_files.py # 見出しのない入力のタイトルと本文
+│   ├── test_commonmark_parse.py # CommonMarkの見出し解析（本文の欠落防止）
 │   └── test_bracket_pause.py  # 括弧の空白化と間の短縮（VOICEVOX不要）
 └── resources/                 # リソースファイル
     ├── xml_to_audio_txt.xsl   # XML→読み上げテキスト変換用XSLT

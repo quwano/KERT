@@ -129,7 +129,10 @@ Inhalt von Abschnitt 1.
 
 - `#` wird zum Buchtitel (h1).
 - `##` und darüber hinaus werden als Kapitel und Abschnitte strukturiert.
-- Dateien ohne Überschriften können ebenfalls verarbeitet werden (in diesem Fall wird der Titel aus metadata.txt verwendet).
+- Überschriften derselben Ebene können mehrfach verwendet werden, z. B. ein `#` pro Kapitel. Die Kapitel erscheinen in der geschriebenen Reihenfolge.
+- Text vor der ersten Überschrift wird zu einem Anfangskapitel ohne Überschrift (YAML-Frontmatter am Dateianfang wird übersprungen).
+- Dateien ohne Überschriften können ebenfalls verarbeitet werden.
+- Im Inhaltsverzeichnis erscheint ein Kapitel ohne Überschrift unter dem Buchtitel (im Ordnermodus unter dem Dateinamen).
 
 #### Formatierungsnotation
 

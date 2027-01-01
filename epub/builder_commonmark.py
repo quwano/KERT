@@ -5,6 +5,7 @@ CommonMarkファイルからMedia Overlay付きEPUB3を生成するモジュー�
 EPUB3電子書籍を生成します。
 """
 import shutil
+from dataclasses import replace
 from html import escape
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -164,22 +165,25 @@ def build_section_xhtml_and_smil(
     start_time = tg_intervals[tg_index][1] if tg_index < len(tg_intervals) else 0.0
 
     # 見出しの処理（元のマークダウンテキストを使用してprocess_paragraphで変換）
-    heading_raw = section.heading.title_raw or section.heading.title
-    heading_p, heading_smil, span_id, tg_index = process_paragraph(
-        heading_raw, tg_intervals, tg_index, span_id,
-        element_prefix, xhtml_path, audio_path,
-        highlight_mode=highlight_mode,
-        is_xml=False
-    )
-    smil_pars.extend(heading_smil)
+    # 原稿にない見出しは読み上げられないため、本文には出力しない
+    h_content = None
+    if not section.heading.is_implicit:
+        heading_raw = section.heading.title_raw or section.heading.title
+        heading_p, heading_smil, span_id, tg_index = process_paragraph(
+            heading_raw, tg_intervals, tg_index, span_id,
+            element_prefix, xhtml_path, audio_path,
+            highlight_mode=highlight_mode,
+            is_xml=False
+        )
+        smil_pars.extend(heading_smil)
 
-    # 見出しのコンテンツを抽出（<p>タグを除去）
-    if heading_p:
-        h_content = heading_p.strip()
-        if h_content.startswith("<p>") and h_content.endswith("</p>"):
-            h_content = h_content[3:-4]
-    else:
-        h_content = escape_with_formatting(heading_raw)
+        # 見出しのコンテンツを抽出（<p>タグを除去）
+        if heading_p:
+            h_content = heading_p.strip()
+            if h_content.startswith("<p>") and h_content.endswith("</p>"):
+                h_content = h_content[3:-4]
+        else:
+            h_content = escape_with_formatting(heading_raw)
 
     # 本文段落の処理
     for paragraph in section.paragraphs:
@@ -437,7 +441,8 @@ def build_commonmark_epub(
         )
         return
 
-    sections = adapter.get_sections()
+    # book_titleは最初の見出しのことがあり、目次で次の章と重なるため、メタデータのタイトルを優先する
+    sections = _with_titles(adapter.get_sections(), metadata.title if metadata else book_title)
 
     if not sections:
         raise NoContentError("処理するセクションがありません。")
@@ -540,12 +545,21 @@ def build_commonmark_epub(
     logger.info(msg("epub_duration", duration=total_duration))
 
 
+def _with_titles(sections: list[Section], fallback: str) -> list[Section]:
+    """原稿に見出しのないセクション（最初の見出しより前の本文）に、fallbackをタイトルとして補う。"""
+    return [
+        replace(s, heading=replace(s.heading, title=fallback, title_xhtml=escape(fallback)))
+        if s.heading.is_implicit else s
+        for s in sections
+    ]
+
+
 def _untitled_section(title: str, adapter: CommonMarkSourceAdapter) -> list[Section]:
     """見出しのないファイルの全段落を、titleをタイトルとする1つのセクションにする。"""
     paragraphs = adapter.get_paragraphs()
     if not paragraphs:
         return []
-    heading = HeadingInfo(level=1, title=title, title_xhtml=escape(title))
+    heading = HeadingInfo(level=1, title=title, title_xhtml=escape(title), is_implicit=True)
     return [Section(id="chapter1", heading=heading, paragraphs=list(paragraphs))]
 
 
@@ -657,8 +671,10 @@ def build_commonmark_multi_epub(
 
         # このファイルのセクションを処理
         # 見出しがないファイルは、ファイル名をタイトルとする1つの章にまとめる
-        has_headings = adapter.has_headings()
-        sections = adapter.get_sections() if has_headings else _untitled_section(base_name, adapter)
+        if adapter.has_headings():
+            sections = _with_titles(adapter.get_sections(), base_name)
+        else:
+            sections = _untitled_section(base_name, adapter)
         span_id = 0
         tg_index = 0
 
@@ -678,9 +694,9 @@ def build_commonmark_multi_epub(
 
 
             # 見出しの処理（元のマークダウンテキストを使用してprocess_paragraphで変換）
-            # 見出しがないファイルのタイトルは読み上げられないため、本文には出力しない
+            # 原稿にない見出しは読み上げられないため、本文には出力しない
             h_content = None
-            if has_headings:
+            if not section.heading.is_implicit:
                 heading_raw = section.heading.title_raw or section.heading.title
                 heading_p, heading_smil, span_id, tg_index = process_paragraph(
                     heading_raw, tg_intervals, tg_index, span_id,

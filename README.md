@@ -129,7 +129,10 @@ Section 1 content.
 
 - `#` becomes the book title (h1).
 - `##` and beyond are structured as chapters and sections.
-- Files without headings can also be processed (in which case, the title from metadata.txt is used).
+- Headings of the same level can be used repeatedly, such as one `#` per chapter. Chapters appear in the order written.
+- Text before the first heading becomes an opening chapter without a heading (YAML front matter at the top is skipped).
+- Files without headings can also be processed.
+- In the table of contents, a chapter without a heading is listed under the book title (in folder mode, the file name).
 
 #### Formatting Notation
 
