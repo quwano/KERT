@@ -132,6 +132,30 @@ class UnknownTokenTest(unittest.TestCase):
             [("als er schimpfte,", 0, 3), (" wurde er rot.", 3, 6)],
         )
 
+    def _clips(self, tokens: list[tuple[str, float, float]]) -> list[list[float]]:
+        """「権能を有しない。」「2　天皇は、」を続けて照合し、各spanの発話区間を返す。"""
+        clips, tg_index, span_id = [], 0, 0
+        for text in ("権能を有しない。", "2　天皇は、"):
+            _, pars, span_id, tg_index = match_text_to_textgrid_punctuation(
+                text, tokens, tg_index, span_id, "w", "x.xhtml", "a.mp3"
+            )
+            clips += [[float(v) for v in re.findall(r'clip(?:Begin|End)="([\d.]+)', p)] for p in pars]
+        return clips
+
+    def test_paragraph_end_does_not_overlap_next_paragraph(self):
+        # 段落末尾の「有しない」と次の段落の「2」がどちらも<unk>
+        self.assertEqual(
+            self._clips([("権能", 0.0, 0.5), ("を", 0.5, 0.6), ("<unk>", 0.6, 1.3),
+                         ("<unk>", 1.6, 1.8), ("天皇", 2.3, 2.8), ("は", 2.8, 3.0)]),
+            [[0.0, 1.6], [1.6, 3.0]],
+        )
+
+    def test_contiguous_unk_at_paragraph_end_is_not_cut(self):
+        # 「有しない」が切れ目のない2つの<unk>に分かれた場合は、両方を含める
+        clips = self._clips([("権能", 0.0, 0.5), ("を", 0.5, 0.6), ("<unk>", 0.6, 1.0), ("<unk>", 1.0, 1.3),
+                             ("<unk>", 1.6, 1.8), ("天皇", 2.3, 2.8), ("は", 2.8, 3.0)])
+        self.assertEqual(clips, [[0.0, 1.6], [1.6, 3.0]])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,9 @@ CLOSING_BRACKETS = set("」』）〕】》〉”’»«“")
 # 区切り文字と次の単語の間に現れる括弧・引用符（半角括弧は書式記法と区別できないため除く）
 _BOUNDARY_MARKS = CLOSING_BRACKETS | set("「『（〔【《〈‘„")
 
+# 切れ目なく発話されているとみなす、トークン間の空きの上限（秒）
+_MAX_CONTIGUOUS_GAP = 0.05
+
 # 次のトークンで確認できないときに、読み飛ばしを認める文字数の上限
 _MAX_UNCONFIRMED_GAP = 8
 
@@ -341,6 +344,21 @@ def _extend_over_closing_brackets(text: str, pos: int) -> int:
         while cur < len(text) and text[cur] in PUNCTUATION:
             cur += 1
         end = cur
+
+
+def _find_contiguous_unk_end(tg_intervals: list[tuple[str, float, float]], tg_index: int) -> int:
+    """tg_indexの<unk>から切れ目なく続く<unk>のうち、最後のインデックスを返す。
+
+    間が空いた後の<unk>は、次の段落など別の部分の発話とみなして含めない。
+    """
+    last = tg_index
+    while (
+        last + 1 < len(tg_intervals)
+        and tg_intervals[last + 1][0] == "<unk>"
+        and tg_intervals[last + 1][1] - tg_intervals[last][2] < _MAX_CONTIGUOUS_GAP
+    ):
+        last += 1
+    return last
 
 
 def _trim_trailing_marks(text: str) -> str:
@@ -915,20 +933,22 @@ def match_text_to_textgrid_punctuation(
                 elif next_word_pos == -1:
                     # 次の認識済み単語がこの段落内に存在しない場合
                     # 残りのテキスト全体を処理して終了
-                    # ただし、1つの<unk>トークンのみ消費（次の段落用に残す）
-                    # 次の認識済み単語の開始時間を使用（音声が途中で切れないように）
-                    next_known_clip_begin = tg_intervals[next_known_idx][1]
+                    # ただし、切れ目なく続く<unk>だけを消費（以降は次の段落用に残す）
+                    # 語尾が切れないよう、次のトークンの開始時間までを区間とする。
+                    # 次の段落も<unk>で始まる場合（項番号の「2」等）があるため、
+                    # 次の認識済み単語ではなく、切れ目なく続く<unk>の直後のトークンで止める
+                    last_unk_idx = _find_contiguous_unk_end(tg_intervals, tg_index)
                     orig_start = pos_to_orig_func(text, reading_pos)
                     orig_start = _adjust_orig_start_for_bracket(text, orig_start)
                     if group_clip_begin is None:
                         group_clip_begin = clip_begin
                         group_orig_start = orig_start
-                    group_clip_end = next_known_clip_begin  # 次の認識済み単語の開始時間を使用
+                    group_clip_end = tg_intervals[last_unk_idx + 1][1]
                     # 段落末尾までをグループに含めて終了
                     _flush_group(len(text))
                     reading_pos = len(text_reading)
-                    # 1つの<unk>のみ消費
-                    tg_index += 1
+                    # 区間に含めた<unk>だけを消費（残りは次の段落用）
+                    tg_index = last_unk_idx + 1
                     continue
             else:
                 # TextGrid終端の場合、残りのテキスト全体を処理して終了
