@@ -54,5 +54,29 @@ class SymbolOnlySpanTest(unittest.TestCase):
         self.assertEqual(result, [("“Yes,", (0, 1)), ("” I cried.", (1, 3))])
 
 
+class UnknownTokenTest(unittest.TestCase):
+    """MFAが認識できない<unk>が、次のspanや段落の発話を取り込まないこと。"""
+
+    def test_paragraph_end_does_not_take_next_paragraph(self):
+        # 段落末尾の「有しない」と次の段落の「2」がどちらも<unk>
+        tokens = [("権能", 0.0, 0.5), ("を", 0.5, 0.6), ("<unk>", 0.6, 1.3),
+                  ("<unk>", 1.6, 1.8), ("天皇", 2.3, 2.8), ("は", 2.8, 3.0)]
+        first, index = run(["権能を有しない。"], tokens)
+        second, _ = run(["2　天皇は、"], tokens, index)
+        self.assertEqual(first + second, [("権能を有しない。", (0.0, 1.3)), ("2　天皇は、", (1.6, 3.0))])
+
+    def test_repeated_unknown_words_are_separated(self):
+        tokens = [("<unk>", 0.0, 0.5), ("<unk>", 0.9, 1.4), ("と", 1.8, 2.0), ("喚いた", 2.0, 2.5)]
+        result, _ = run(["下りろ。", "下りろ。", "」と喚いた。"], tokens)
+        self.assertEqual(
+            result, [("下りろ。", (0.0, 0.5)), ("下りろ。", (0.9, 1.4)), ("」と喚いた。", (1.8, 2.5))]
+        )
+
+    def test_contiguous_unknown_tokens_stay_together(self):
+        tokens = [("<unk>", 0.0, 0.5), ("<unk>", 0.5, 0.9), ("次", 1.3, 1.5)]
+        result, _ = run(["有しない。", "次。"], tokens)
+        self.assertEqual(result, [("有しない。", (0.0, 0.9)), ("次。", (1.3, 1.5))])
+
+
 if __name__ == "__main__":
     unittest.main()

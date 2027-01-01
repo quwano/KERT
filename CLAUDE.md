@@ -99,7 +99,7 @@ book_YYYYMMDDHHMMSS_daisy/
 python main.py
 
 # 回帰テスト
-python -m unittest tests.test_matcher_sync tests.test_bracket_pause
+python -m unittest tests.test_matcher_sync tests.test_matcher_xml tests.test_bracket_pause
 ```
 
 ## フォルダ構成
@@ -152,7 +152,8 @@ KERT/
 │   └── unwrap_lines.py        # 行結合ツール
 ├── tests/                     # 回帰テスト（標準ライブラリのunittest）
 │   ├── __init__.py
-│   ├── test_matcher_sync.py   # 句読点単位マッチング
+│   ├── test_matcher_sync.py   # 句読点単位マッチング（CommonMark）
+│   ├── test_matcher_xml.py    # XML入力のマッチング
 │   └── test_bracket_pause.py  # 括弧の空白化と間の短縮（VOICEVOX不要）
 └── resources/                 # リソースファイル
     ├── xml_to_audio_txt.xsl   # XML→読み上げテキスト変換用XSLT

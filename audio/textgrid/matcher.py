@@ -1815,6 +1815,8 @@ def process_xml_paragraph(
         clip_begin: float | None = None
         clip_end: float = 0.0
         matched_text = ""
+        # 直前に消費した<unk>がspanの残り全体を読み上げているとみなせる場合True
+        unk_covers_rest = False
 
         # 前のspanで部分消費されたTGワードのキャリーオーバー処理
         if tg_carry and span_reading_clean:
@@ -1850,6 +1852,14 @@ def process_xml_paragraph(
             if not tg_word_norm:
                 tg_index += 1
                 continue
+
+            # spanの残りを読み上げた<unk>の後は、切れ目なく続く<unk>だけを同じspanに含める。
+            # 間が空いた後のトークンは次のspanや段落の発話なので、ここで取り込むと
+            # 音声区間が重なり、次の先頭（項番号の「2」等）が二重に再生されてしまう
+            if unk_covers_rest and not (
+                tg_word == "<unk>" and tg_begin - clip_end < _MAX_CONTIGUOUS_GAP
+            ):
+                break
 
             # <unk> はスキップしてタイミング蓄積 + 対応テキストを matched_text に加算
             if tg_word == "<unk>":
@@ -1905,6 +1915,8 @@ def process_xml_paragraph(
                             search_start = pos + 1
                         if best_pos > 0:
                             matched_text += remaining_clean[:best_pos]
+                        elif next_word_norm not in remaining_clean:
+                            unk_covers_rest = True
                 continue
 
             # スペース・句読点を除去した残りテキストでマッチング
