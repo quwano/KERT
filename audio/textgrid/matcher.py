@@ -37,8 +37,8 @@ from core.config import PUNCTUATION_CHARS
 PUNCTUATION = set(PUNCTUATION_CHARS)
 
 # 区切り文字（句読点単位モードで使用）
-# 日本語: 。、，  英語等: .,
-SENTENCE_DELIMITERS = set("。、，.,")
+# XML入力のXSLT分割と同じ文字を使い、入力形式によってハイライト単位が変わらないようにする
+SENTENCE_DELIMITERS = set(PUNCTUATION_CHARS)
 
 # 閉じ括弧・閉じ引用符（直後に句読点が続く場合、句読点と一緒にspanへ取り込む）
 # 半角の ) ] は書式記法と区別できないため含めない

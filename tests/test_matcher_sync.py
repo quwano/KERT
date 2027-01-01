@@ -75,5 +75,21 @@ class ClosingBracketTest(unittest.TestCase):
         )
 
 
+class DelimiterTest(unittest.TestCase):
+    """XML入力と同じ文字で区切られること。"""
+
+    def test_question_and_exclamation(self):
+        self.assertEqual(
+            run("本当ですか？はい、そうです！また。", "本当 です か はい そう です また"),
+            [("本当ですか？", 0, 3), ("はい、", 3, 4), ("そうです！", 4, 6), ("また。", 6, 7)],
+        )
+
+    def test_question_inside_bracket_before_comma(self):
+        self.assertEqual(
+            run("「本当？」、と聞いた。", "本当 と 聞いた"),
+            [("「本当？」、", 0, 1), ("と聞いた。", 1, 3)],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
