@@ -40,6 +40,10 @@ PUNCTUATION = set(PUNCTUATION_CHARS)
 # 日本語: 。、，  英語等: .,
 SENTENCE_DELIMITERS = set("。、，.,")
 
+# 閉じ括弧・閉じ引用符（直後に句読点が続く場合、句読点と一緒にspanへ取り込む）
+# 半角の ) ] は書式記法と区別できないため含めない
+CLOSING_BRACKETS = set("」』）〕】》〉”’»«“")
+
 # マッチング時にスキップする文字（スペース・句読点・括弧等）
 _MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・\-"\'""'']')
 
@@ -313,6 +317,24 @@ def _adjust_orig_start_for_bracket(text: str, orig_start: int) -> int:
         if FRAME_PATTERN.match(remaining) or UNDERLINE_PATTERN.match(remaining):
             return orig_start - 1
     return orig_start
+
+
+def _extend_over_closing_brackets(text: str, pos: int) -> int:
+    """posから閉じ括弧が続き、その直後に句読点がある場合、句読点の後の位置を返す。
+
+    例: 「斜陽」、 の「陽」の直後 → 「、」の直後
+    該当しない場合（閉じ括弧の後に本文が続く等）はposをそのまま返す。
+    """
+    end = pos
+    while True:
+        cur = end
+        while cur < len(text) and text[cur] in CLOSING_BRACKETS:
+            cur += 1
+        if cur == end or cur >= len(text) or text[cur] not in PUNCTUATION:
+            return end
+        while cur < len(text) and text[cur] in PUNCTUATION:
+            cur += 1
+        end = cur
 
 
 def has_unclosed_formatting(text: str) -> bool:
@@ -953,10 +975,14 @@ def match_text_to_textgrid_punctuation(
                     break  # ]{.frame}や]{.underline}の一部
                 end_pos += 1
 
+            # 閉じ括弧を挟んで句読点が続く場合（例: 「斜陽」、）も取り込む
+            end_pos = _extend_over_closing_brackets(text, end_pos)
+
             group_clip_end = clip_end
 
             # 読みテキストでの位置を更新（句読点も含めて）
-            punct_count = end_pos - orig_word_end
+            # 括弧は読みテキストで除去または空白化されるため、読みの長さで数える
+            punct_count = len(TextNormalizer.to_reading(text[orig_word_end:end_pos]))
             reading_pos = word_reading_start + word_reading_len + punct_count
             tg_index += 1
 

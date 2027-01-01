@@ -47,5 +47,33 @@ class UnmatchedTokenTest(unittest.TestCase):
         )
 
 
+class ClosingBracketTest(unittest.TestCase):
+    """閉じ括弧の直後の句読点でも区切られること。"""
+
+    def test_comma_after_bracket(self):
+        self.assertEqual(
+            run("それは「斜陽」、『人間失格』だ。", "それ は 斜陽 人間失格 だ"),
+            [("それは「斜陽」、", 0, 3), ("『人間失格』だ。", 3, 5)],
+        )
+
+    def test_comma_after_round_bracket(self):
+        self.assertEqual(
+            run("彼は（昨日）、来た。", "彼 は 昨日 来た"),
+            [("彼は（昨日）、", 0, 3), ("来た。", 3, 4)],
+        )
+
+    def test_period_inside_and_comma_outside(self):
+        self.assertEqual(
+            run("法（以下「法」という。）、政令。", "法 以下 法 と いう 政令"),
+            [("法（以下「法」という。）、", 0, 5), ("政令。", 5, 6)],
+        )
+
+    def test_bracket_followed_by_text_is_unchanged(self):
+        self.assertEqual(
+            run("小説「斜陽」を読む。", "小説 斜陽 を 読む"),
+            [("小説「斜陽」を読む。", 0, 4)],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
