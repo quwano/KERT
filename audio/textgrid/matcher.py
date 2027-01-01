@@ -981,17 +981,27 @@ def match_text_to_textgrid_punctuation(
                 orig_skip_start, orig_skip_end = get_range_func(text, reading_pos, skip_len)
                 skipped_text = text[orig_skip_start:orig_skip_end]
 
+                # スキップテキストは、照合できなかったトークンが読み上げている部分とみなし、
+                # その発話区間ごとグループに含める（span外に残すとハイライトされない）
+                if group_clip_begin is None and skipped_text.strip():
+                    group_clip_begin = clip_begin
+                    group_orig_start = orig_skip_start
                 if group_clip_begin is not None:
-                    # グループ進行中: スキップテキストをグループに含める
-                    pass  # group_orig_start は変更しない（グループ継続）
-                elif skipped_text.strip():
-                    # グループ未開始: スキップテキストをタイミングなしで出力
-                    if is_xml:
-                        spans.append(skipped_text)
-                    else:
-                        spans.append(escape_with_formatting(skipped_text))
+                    group_clip_end = clip_end
 
                 reading_pos = next_reading_match_pos
+                tg_index += 1
+
+                # スキップテキストが区切り文字で終わっていればグループを閉じる
+                skipped_body = skipped_text.rstrip()
+                if skipped_body and skipped_body[-1] in SENTENCE_DELIMITERS and not skipped_body.endswith('{.'):
+                    group_end = orig_skip_start + len(skipped_body)
+                    if is_xml or not has_unclosed_formatting(text[group_orig_start:group_end]):
+                        _flush_group(group_end)
+            elif next_reading_match_pos == reading_pos:
+                # 後続のトークンが現在位置で一致する場合、現在のトークンは余分なので読み飛ばす
+                if group_clip_begin is not None:
+                    group_clip_end = clip_end
                 tg_index += 1
             else:
                 # 現在のテキスト内に今後のマッチがない場合、ループを抜ける
@@ -1601,6 +1611,7 @@ def process_xml_paragraph(
         # TextGrid側（文字起こし）はto_reading済みなので、span側も同じ読みに揃える
         # （揃えないと①②③等がTextGrid側の「いち」「に」等と一致せずマッチに失敗する）
         span_reading = TextNormalizer.normalize_all(TextNormalizer.to_reading(span_reading), include_brackets=True)
+        span_reading = TextNormalizer.normalize_apostrophes(span_reading)
         # マッチング用にスペース・句読点を除去した版
         span_reading_clean = _normalize_for_matching(span_reading)
 

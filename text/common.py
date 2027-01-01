@@ -143,6 +143,15 @@ class TextNormalizer:
         return result
 
     @classmethod
+    def normalize_apostrophes(cls, text: str) -> str:
+        """曲線アポストロフィ（U+2019）を直線の ' に統一する（マッチング用）。
+
+        MFAは「I’ll」を「i'll」として出力するため、揃えないと一致しない。
+        1文字対1文字の置換なので、読み位置→元テキスト位置の変換には影響しない。
+        """
+        return text.replace("\u2019", "'")
+
+    @classmethod
     def normalize_brackets(cls, text: str) -> str:
         """括弧を半角に正規化する。"""
         result = text
