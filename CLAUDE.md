@@ -378,6 +378,7 @@ subject: ジャンル
 | `SOURCE_AUDIO` | デフォルトの音声ファイル名 |
 | `MFA_ENV_NAME` | Conda環境名 |
 | `VOICEVOX_BASE_URL` | VOICEVOXエンジンのURL |
+| `BRACKET_PAUSE_LENGTH` | 括弧の位置に入る間の長さ（秒、VOICEVOXのみ） |
 | `DEFAULT_SPEAKER_ID` | VOICEVOXデフォルトスピーカーID（109: 東北イタコ） |
 | `DEFAULT_LANGUAGE` | デフォルト言語（"ja_JP"） |
 | `LANGUAGE_CONFIGS` | 言語ごとの設定辞書（`LanguageConfig`データクラス） |

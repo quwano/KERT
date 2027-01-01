@@ -9,6 +9,7 @@
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,9 +20,15 @@ import wave
 from pathlib import Path
 
 from core import logger
-from core.config import VOICEVOX_BASE_URL, DEFAULT_SPEAKER_ID, LanguageConfig
+from core.config import (
+    BRACKET_PAUSE_LENGTH,
+    DEFAULT_SPEAKER_ID,
+    VOICEVOX_BASE_URL,
+    LanguageConfig,
+)
 from core.exceptions import AudioGenerationError, FileNotFoundError_
 from core.messages import msg
+from text.common import BRACKET_SPACE
 
 
 def gen_sound_file(text_source_file: str, sound_file: str, rate: int = 100,
@@ -74,7 +81,8 @@ def gen_sound_file(text_source_file: str, sound_file: str, rate: int = 100,
             logger.progress(i + 1, len(paragraphs), msg("tts_paragraph_label"))
 
             # 音声合成クエリを作成
-            audio_query = _create_audio_query(paragraph, speaker_id)
+            audio_query = _create_audio_query(paragraph.replace(BRACKET_SPACE, ' '), speaker_id)
+            _shorten_bracket_pauses(audio_query, paragraph, speaker_id)
 
             # 速度を調整（rateをspeedScaleに変換）
             audio_query['speedScale'] = rate / 100.0
@@ -181,6 +189,47 @@ def _create_audio_query(text: str, speaker_id: int) -> dict:
 
     with urllib.request.urlopen(req) as response:
         return json.loads(response.read().decode('utf-8'))
+
+
+def _shorten_bracket_pauses(audio_query: dict, text: str, speaker_id: int) -> None:
+    """
+    括弧の位置に入った間を BRACKET_PAUSE_LENGTH に短縮する（audio_queryを書き換える）。
+
+    括弧を空白にすると語の区切りは保たれるが、句読点と同じ長さの間が入る。
+    クエリには間と文字の対応がないため、括弧の手前までのテキストでもクエリを作り、
+    モーラ数と間の数が一致する位置の間だけを短縮する。一致しなければ何もしない。
+
+    Parameters
+    ----------
+    audio_query : dict
+        textの音声合成クエリ。
+    text : str
+        読み上げるテキスト。括弧は BRACKET_SPACE になっている。
+    speaker_id : int
+        スピーカーID。
+    """
+    # アクセント句の末尾までのモーラ数・間の数 → その句の直後の間
+    pauses: dict[tuple[int, int], dict] = {}
+    mora_count = pause_count = 0
+    for phrase in audio_query['accent_phrases']:
+        mora_count += len(phrase['moras'])
+        if phrase.get('pause_mora'):
+            pauses[(mora_count, pause_count)] = phrase['pause_mora']
+            pause_count += 1
+
+    for run in re.finditer(r'[\W_]+', text):
+        # 句読点や通常の空白が隣接する場合は、その間を残す
+        if set(run.group()) != {BRACKET_SPACE} or run.start() == 0 or run.end() == len(text):
+            continue
+        prefix = _create_audio_query(text[:run.start()].replace(BRACKET_SPACE, ' '), speaker_id)
+        phrases = prefix['accent_phrases']
+        key = (
+            sum(len(p['moras']) for p in phrases),
+            sum(1 for p in phrases if p.get('pause_mora')),
+        )
+        pause = pauses.get(key)
+        if pause:
+            pause['vowel_length'] = min(pause['vowel_length'], BRACKET_PAUSE_LENGTH)
 
 
 def _synthesize(audio_query: dict, speaker_id: int) -> bytes:
@@ -369,7 +418,7 @@ def gen_sound_file_say(text_source_file: str, sound_file: str, voice: str = "Sam
         text = f.read()
 
     # 段落ごとに分割（空行で分割）
-    paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
+    paragraphs = [p.strip() for p in text.replace(BRACKET_SPACE, ' ').split('\n') if p.strip()]
 
     logger.section(msg("tts_say_start"))
     logger.info(msg("tts_say_voice", voice=voice))
@@ -495,7 +544,7 @@ def gen_sound_file_sapi(text_source_file: str, sound_file: str, culture: str = "
     with open(text_source_file, 'r', encoding='utf-8') as f:
         text = f.read()
 
-    paragraphs = [p.strip() for p in text.split('\n') if p.strip()]
+    paragraphs = [p.strip() for p in text.replace(BRACKET_SPACE, ' ').split('\n') if p.strip()]
 
     logger.section(msg("tts_sapi_start"))
     logger.info(msg("tts_sapi_culture", culture=culture))

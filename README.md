@@ -547,11 +547,13 @@ Defines how special characters are converted for TTS/MFA audio alignment. Built-
 
 ```json
 {
-  "〔": "",
-  "〕": "",
+  "〔": " ",
+  "〕": " ",
   "①": "いち"
 }
 ```
+
+Brackets (`（）` `()` `「」` `『』` `〔〕` `〈〉` `《》` `【】`) are replaced with a space so that the words on either side are not run together and misread. With VOICEVOX, the pause this causes is shortened (see `BRACKET_PAUSE_LENGTH` in `core/config.py`). Set a bracket to `""` to remove it instead.
 
 Set a character to `""` to remove it from the reading text (useful for characters MFA cannot handle). Set it to a reading string to override the built-in reading.
 

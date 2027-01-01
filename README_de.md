@@ -547,11 +547,13 @@ Definiert, wie Sonderzeichen für TTS/MFA-Audioausrichtung konvertiert werden. D
 
 ```json
 {
-  "〔": "",
-  "〕": "",
+  "〔": " ",
+  "〕": " ",
   "①": "いち"
 }
 ```
+
+Klammern (`（）` `()` `「」` `『』` `〔〕` `〈〉` `《》` `【】`) werden durch ein Leerzeichen ersetzt, damit die benachbarten Wörter nicht zusammengezogen und falsch gelesen werden. Bei VOICEVOX wird die dadurch entstehende Pause verkürzt (siehe `BRACKET_PAUSE_LENGTH` in `core/config.py`). Mit `""` wird eine Klammer stattdessen entfernt.
 
 `""` bedeutet, das Zeichen aus dem Vorlesetext zu entfernen (nützlich für Zeichen, die MFA nicht verarbeiten kann). Ein Zeichenkettenwert überschreibt die eingebaute Lesung.
 
