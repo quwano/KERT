@@ -5,7 +5,7 @@
 import re
 import unittest
 
-from audio.textgrid.matcher import match_text_to_textgrid_punctuation
+from audio.textgrid.matcher import _resync_tg_index, match_text_to_textgrid_punctuation
 
 
 def run(text: str, words: str) -> list[tuple[str, float, float] | str]:
@@ -89,6 +89,32 @@ class DelimiterTest(unittest.TestCase):
             run("「本当？」、と聞いた。", "本当 と 聞いた"),
             [("「本当？」、", 0, 1), ("と聞いた。", 1, 3)],
         )
+
+
+class DistantMatchTest(unittest.TestCase):
+    """照合できないトークンが、先にある同じ文字列へ飛ばないこと。"""
+
+    def test_does_not_jump_to_same_string_ahead(self):
+        # 2番目のトークンが「極楽」ではなく「に」になっている
+        self.assertEqual(
+            run("或日の極楽の朝、池を見て、地獄に落ちた。",
+                "或日 の に の 朝 池 を 見て 地獄 に 落ちた"),
+            [("或日の極楽の朝、", 0, 5), ("池を見て、", 5, 8), ("地獄に落ちた。", 8, 11)],
+        )
+
+    def test_does_not_match_inside_latin_word(self):
+        self.assertEqual(
+            run("Well tomorrow, go to him.", "well to go to him"),
+            [("Well tomorrow,", 0, 2), ("go to him.", 2, 5)],
+        )
+
+    def test_resync_ignores_leading_quote(self):
+        # 段落先頭の引用符のために、先の<unk>の後ろへ飛ばないこと
+        words = "gut nacht hans er sagt <unk> gut nacht hans schlaf gut".split()
+        tokens = [(w, float(i), float(i + 1)) for i, w in enumerate(words)]
+        for quote in "»“「":
+            with self.subTest(quote=quote):
+                self.assertEqual(_resync_tg_index(quote + "Gut Nacht, Hans.", tokens, 0), 0)
 
 
 if __name__ == "__main__":

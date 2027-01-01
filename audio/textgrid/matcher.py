@@ -44,6 +44,9 @@ SENTENCE_DELIMITERS = set(PUNCTUATION_CHARS)
 # 半角の ) ] は書式記法と区別できないため含めない
 CLOSING_BRACKETS = set("」』）〕】》〉”’»«“")
 
+# 次のトークンで確認できないときに、読み飛ばしを認める文字数の上限
+_MAX_UNCONFIRMED_GAP = 8
+
 # マッチング時にスキップする文字（スペース・句読点・括弧等）
 _MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・\-"\'""'']')
 
@@ -852,7 +855,12 @@ def match_text_to_textgrid_punctuation(
             # 次の認識済み単語を探す
             if next_known_idx < len(tg_intervals):
                 next_known_word = normalize_text(tg_intervals[next_known_idx][0]).lower()
-                next_word_pos = remaining.find(next_known_word)
+                next_word_pos = _find_token_position(
+                    remaining, next_known_word, tg_intervals, next_known_idx, min_gap=1
+                )
+                if next_word_pos == -1:
+                    # 確認できる位置がない場合は、最初に現れる位置を使う
+                    next_word_pos = remaining.find(next_known_word)
                 if next_word_pos > 0:
                     # 現在位置から次の単語までのテキストを処理
                     orig_start, orig_end = get_range_func(text, reading_pos, next_word_pos)
@@ -919,7 +927,7 @@ def match_text_to_textgrid_punctuation(
             tg_index = next_known_idx
             continue
 
-        idx = remaining.find(tg_word_normalized)
+        idx = _find_token_position(remaining, tg_word_normalized, tg_intervals, tg_index)
 
         if idx != -1:
             # マッチした単語の元テキストでの範囲を計算
@@ -1260,13 +1268,10 @@ def _resync_tg_index(
     if not text_reading.strip():
         return tg_index
 
-    # 先頭の空白と箇条書き記号等を除去（◇・●■□▪▸►など）
-    # これらの記号はTextGridには含まれないため、マッチング前に除去する
-    import re
-    # 先頭の空白（全角・半角）を除去
-    text_reading = text_reading.lstrip()
-    # 箇条書き記号を除去
-    text_reading = re.sub(r'^[◇◆●○■□▪▫▸►・\-\*]+\s*', '', text_reading)
+    # 先頭の空白と記号（◇・●■□▪▸►や、引用符「»」「“」、括弧など）を除去
+    # これらの記号はTextGridには含まれないため、残すと正しい位置でも不一致とみなされ、
+    # 離れた位置へ誤って同期してしまう
+    text_reading = re.sub(r'^[\W_]+', '', text_reading)
 
     if not text_reading.strip():
         return tg_index
@@ -1413,6 +1418,81 @@ def _resync_tg_index(
     return best_match_idx
 
 
+def _count_speakable(text: str) -> int:
+    """読み上げられる文字（文字・数字）の数を返す。空白・記号は数えない。"""
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def _is_latin_letter(ch: str) -> bool:
+    """ラテン文字（ウムラウト等を含む）かどうか。"""
+    return ch.isalpha() and ch < "\u0250"
+
+
+def _find_token_position(
+    remaining: str,
+    word: str,
+    tg_intervals: list[tuple[str, float, float]],
+    tg_index: int,
+    min_gap: int = 0,
+) -> int:
+    """
+    トークンの本文中の位置を、離れた同じ文字列への誤一致を避けて探す。
+
+    単純なfind()では、本来の位置で一致しなかったトークンが先の同じ文字列
+    （「に」や "a" 等）に飛び、間の本文を読み飛ばしてしまう。そこで:
+    - ラテン文字の単語の途中には一致させない（"to" と "tomorrow" 等）
+    - 本文を読み飛ばす場合は、次のトークンも直後で一致することを確かめる
+
+    Parameters
+    ----------
+    remaining : str
+        現在位置以降の読みテキスト。
+    word : str
+        正規化済みのトークン。
+    tg_intervals : list[tuple[str, float, float]]
+        TextGridインターバルのリスト。
+    tg_index : int
+        wordのインデックス。次のトークンの確認に使用する。
+    min_gap : int
+        読み飛ばす文字数の下限。直前に<unk>があり、必ず本文が残る場合は1。
+
+    Returns
+    -------
+    int
+        remaining内での位置。見つからない場合は-1。
+    """
+    if not word:
+        return -1
+
+    next_word = ""
+    if tg_index + 1 < len(tg_intervals) and tg_intervals[tg_index + 1][0] != "<unk>":
+        next_word = normalize_text(tg_intervals[tg_index + 1][0]).lower()
+
+    pos = remaining.find(word)
+    while pos != -1:
+        end = pos + len(word)
+        inside_word = (
+            (pos > 0 and _is_latin_letter(word[0]) and _is_latin_letter(remaining[pos - 1]))
+            or (end < len(remaining) and _is_latin_letter(word[-1]) and _is_latin_letter(remaining[end]))
+        )
+        gap = _count_speakable(remaining[:pos])
+        if not inside_word and gap >= min_gap:
+            if gap == 0:
+                return pos
+            after = remaining[end:]
+            # 次のトークンまでの記号・空白を除く
+            next_start = next((i for i, ch in enumerate(after) if ch.isalnum()), len(after))
+            if next_start == len(after):
+                return pos  # 段落の最後の単語（次のトークンは次の段落に属する）
+            if next_word:
+                if after.startswith(next_word) or after.startswith(next_word, next_start):
+                    return pos
+            elif gap <= _MAX_UNCONFIRMED_GAP:
+                return pos  # 次が<unk>等で確認できない場合は、近い位置だけ認める
+        pos = remaining.find(word, pos + 1)
+    return -1
+
+
 def _find_next_match_position(
     remaining: str,
     reading_pos: int,
@@ -1445,8 +1525,10 @@ def _find_next_match_position(
         次のマッチ位置。見つからない場合は-1。
     """
     for future_idx in range(tg_index + 1, min(tg_index + lookahead, len(tg_intervals))):
+        if tg_intervals[future_idx][0] == "<unk>":
+            continue
         future_word = normalize_text(tg_intervals[future_idx][0]).lower()
-        future_pos = remaining.find(future_word)
+        future_pos = _find_token_position(remaining, future_word, tg_intervals, future_idx)
         if future_pos != -1:
             return reading_pos + future_pos
     return -1
