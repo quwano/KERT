@@ -202,6 +202,11 @@ class BackwardAudioTest(unittest.TestCase):
             clips += [tuple(float(v) for v in re.findall(r'clip(?:Begin|End)="([\d.]+)', p)) for p in pars]
         return clips
 
+    def test_formatting_is_kept_when_whole_paragraph_is_unk(self):
+        for words in ("<unk>", "<unk> 次 の 段落"):
+            with self.subTest(words=words):
+                self.assertEqual(run("**メモ**Ⅲ", words), [("<strong>メモ</strong>Ⅲ", 0, 1)])
+
     def test_trailing_punctuation_does_not_take_next_paragraph(self):
         # 「]{.underline}。」の「。」だけが残った段落に、次の段落の<unk>を含めない
         self.assertEqual(

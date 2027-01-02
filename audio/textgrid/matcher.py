@@ -848,6 +848,12 @@ def match_text_to_textgrid_punctuation(
     group_clip_begin: float | None = None
     group_clip_end: float = 0.0
 
+    def _unread_start() -> int:
+        """まだ照合していないテキストの、元テキストでの開始位置を返す。"""
+        if reading_pos == 0:
+            return 0  # 段落先頭の書式記法（**等）を落とさない
+        return _adjust_orig_start_for_bracket(text, pos_to_orig_func(text, reading_pos))
+
     def _flush_group(orig_end: int) -> None:
         """現在のグループをspanとして出力する。"""
         nonlocal span_id, group_orig_start, group_clip_begin, group_clip_end
@@ -946,8 +952,7 @@ def match_text_to_textgrid_punctuation(
                     # 次の段落も<unk>で始まる場合（項番号の「2」等）があるため、
                     # 次の認識済み単語ではなく、切れ目なく続く<unk>の直後のトークンで止める
                     last_unk_idx = _find_contiguous_unk_end(tg_intervals, tg_index)
-                    orig_start = pos_to_orig_func(text, reading_pos)
-                    orig_start = _adjust_orig_start_for_bracket(text, orig_start)
+                    orig_start = _unread_start()
                     if group_clip_begin is None:
                         group_clip_begin = clip_begin
                         group_orig_start = orig_start
@@ -960,8 +965,7 @@ def match_text_to_textgrid_punctuation(
                     continue
             else:
                 # TextGrid終端の場合、残りのテキスト全体を処理して終了
-                orig_start = pos_to_orig_func(text, reading_pos)
-                orig_start = _adjust_orig_start_for_bracket(text, orig_start)
+                orig_start = _unread_start()
                 if group_clip_begin is None:
                     group_clip_begin = clip_begin
                     group_orig_start = orig_start
@@ -1105,8 +1109,7 @@ def match_text_to_textgrid_punctuation(
         _flush_group(len(text))
     elif reading_pos < len(text_reading):
         # グループが開始されていない場合、残りテキストを処理
-        orig_start = pos_to_orig_func(text, reading_pos)
-        orig_start = _adjust_orig_start_for_bracket(text, orig_start)
+        orig_start = _unread_start()
         remaining_text = text[orig_start:]
         # 残りテキストの読みを正規化して、読み上げられる内容があるか確認
         remaining_reading = normalize_text(remaining_text).strip() if not is_xml else normalize_xhtml_text(remaining_text).strip()
