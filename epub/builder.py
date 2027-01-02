@@ -18,7 +18,7 @@ from epub.packaging import (
     package_epub,
     extract_and_copy_images,
 )
-from audio.textgrid.utils import extract_textgrid_intervals
+from audio.textgrid.utils import extract_textgrid_intervals, with_next
 from epub.templates import (
     compute_clips_duration,
     ChapterInfo,
@@ -86,7 +86,11 @@ def _build_xml_sections_epub(
     span_id = 0
     tg_index = 0
 
-    for sec_idx, section in enumerate(sections, 1):
+    for sec_idx, (section, next_section) in enumerate(with_next(sections), 1):
+        # 次のセクションで最初に読み上げる見出しまたは段落
+        next_opening = None
+        if next_section:
+            next_opening = next_section.title_xhtml or next(iter(next_section.paragraphs_xhtml), None)
         chapter_id = f"chapter{sec_idx}"
         # 見出しがない場合は書籍タイトルを使う（titleと目次の項目は空にできない）
         section_title = section.title_text.strip() or book_title
@@ -104,7 +108,8 @@ def _build_xml_sections_epub(
                 section.title_xhtml, tg_intervals, tg_index, span_id,
                 element_prefix, xhtml_path, audio_path,
                 highlight_mode=highlight_mode,
-                is_xml=True
+                is_xml=True,
+                next_paragraph=next(iter(section.paragraphs_xhtml), next_opening)
             )
             smil_pars.extend(heading_smil)
 
@@ -119,12 +124,13 @@ def _build_xml_sections_epub(
             h_content = None
 
         # 本文段落の処理
-        for paragraph in section.paragraphs_xhtml:
+        for paragraph, next_paragraph in with_next(section.paragraphs_xhtml, next_opening):
             para_p, para_smil, span_id, tg_index = process_paragraph(
                 paragraph, tg_intervals, tg_index, span_id,
                 element_prefix, xhtml_path, audio_path,
                 highlight_mode=highlight_mode,
-                is_xml=True
+                is_xml=True,
+                next_paragraph=next_paragraph
             )
             smil_pars.extend(para_smil)
             if para_p:
@@ -278,7 +284,7 @@ def build_complete_epub(
     span_id: int = 0
     tg_index: int = 0
 
-    for paragraph in paragraphs:
+    for paragraph, next_paragraph in with_next(paragraphs):
         xhtml_para, para_smil, span_id, tg_index = process_paragraph(
             paragraph,
             tg_intervals,
@@ -288,7 +294,8 @@ def build_complete_epub(
             xhtml_path="../text/content.xhtml",
             audio_filename="../audio/audio.mp3",
             highlight_mode=highlight_mode,
-            is_xml=False
+            is_xml=False,
+            next_paragraph=next_paragraph
         )
         if xhtml_para:
             xhtml_paragraphs.append(xhtml_para)

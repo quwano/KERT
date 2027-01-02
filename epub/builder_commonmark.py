@@ -37,7 +37,7 @@ from epub.templates import (
 )
 from text.processing import escape_with_formatting
 from audio.textgrid.matcher import process_paragraph
-from audio.textgrid.utils import extract_textgrid_intervals
+from audio.textgrid.utils import extract_textgrid_intervals, with_next
 
 if TYPE_CHECKING:
     from core.metadata_reader import BookMetadata
@@ -60,10 +60,12 @@ def _process_table(
     xhtml_path: str,
     audio_path: str,
     highlight_mode: str = "punctuation",
+    next_paragraph: str | None = None,
 ) -> tuple[str, list[str], int, int]:
     """TableDataをXHTML table要素とSMIL par要素に変換する。
 
     各セルを個別にprocess_paragraph()で処理し、セル単位のハイライトを実現する。
+    next_paragraphには、表の次に読み上げる段落を渡す。
 
     Returns
     -------
@@ -77,12 +79,17 @@ def _process_table(
     thead_cells: list[str] = []
     tbody_rows: list[str] = []
 
+    # 各セルの次に読み上げるテキスト（ヘッダー行、ボディ行の順）
+    all_cells = [cell for row in (table.header_row, *table.body_rows) for cell in row.cells]
+    next_texts = iter([*(cell.content for cell in all_cells[1:]), next_paragraph])
+
     # ヘッダー行の処理
     for cell in table.header_row.cells:
         cell_p, cell_smil, span_id, tg_index = process_paragraph(
             cell.content, tg_intervals, tg_index, span_id,
             element_prefix, xhtml_path, audio_path,
-            highlight_mode=highlight_mode, is_xml=False
+            highlight_mode=highlight_mode, is_xml=False,
+            next_paragraph=next(next_texts)
         )
         smil_pars.extend(cell_smil)
         thead_cells.append(f'<th>{_unwrap_p(cell_p)}</th>' if cell_p else '<th></th>')
@@ -94,7 +101,8 @@ def _process_table(
             cell_p, cell_smil, span_id, tg_index = process_paragraph(
                 cell.content, tg_intervals, tg_index, span_id,
                 element_prefix, xhtml_path, audio_path,
-                highlight_mode=highlight_mode, is_xml=False
+                highlight_mode=highlight_mode, is_xml=False,
+                next_paragraph=next(next_texts)
             )
             smil_pars.extend(cell_smil)
             row_cells.append(f'<td>{_unwrap_p(cell_p)}</td>' if cell_p else '<td></td>')
@@ -109,6 +117,17 @@ def _process_table(
     return xhtml_table, smil_pars, span_id, tg_index
 
 
+def _opening_text(item: Section | TableData | str | None) -> str | None:
+    """セクション・表・段落の中で、最初に読み上げるテキストを返す。"""
+    if isinstance(item, Section):
+        if not item.heading.is_implicit:
+            return item.heading.title_raw or item.heading.title
+        return _opening_text(item.paragraphs[0]) if item.paragraphs else None
+    if isinstance(item, TableData):
+        return item.header_row.cells[0].content if item.header_row.cells else None
+    return item
+
+
 def build_section_xhtml_and_smil(
     section: Section,
     tg_intervals: list[tuple[str, float, float]],
@@ -116,7 +135,8 @@ def build_section_xhtml_and_smil(
     span_id_start: int,
     audio_filename: str,
     highlight_mode: str = "punctuation",
-    lang: str | None = None
+    lang: str | None = None,
+    next_section: Section | None = None
 ) -> tuple[str, str, int, int, float, float]:
     """
     単一セクションのXHTMLとSMILコンテンツを生成する。
@@ -135,6 +155,8 @@ def build_section_xhtml_and_smil(
         音声ファイル名。例: "audio.mp3"
     highlight_mode : str
         ハイライトモード。"word"または"punctuation"。
+    next_section : Section | None
+        同じ音声ファイルで次に読み上げるセクション。
 
     Returns
     -------
@@ -173,7 +195,8 @@ def build_section_xhtml_and_smil(
             heading_raw, tg_intervals, tg_index, span_id,
             element_prefix, xhtml_path, audio_path,
             highlight_mode=highlight_mode,
-            is_xml=False
+            is_xml=False,
+            next_paragraph=_opening_text(section.paragraphs[0] if section.paragraphs else next_section)
         )
         smil_pars.extend(heading_smil)
 
@@ -186,12 +209,13 @@ def build_section_xhtml_and_smil(
             h_content = escape_with_formatting(heading_raw)
 
     # 本文段落の処理
-    for paragraph in section.paragraphs:
+    for paragraph, next_item in with_next(section.paragraphs, next_section):
         if isinstance(paragraph, TableData):
             tbl_xhtml, tbl_smil, span_id, tg_index = _process_table(
                 paragraph, tg_intervals, tg_index, span_id,
                 element_prefix, xhtml_path, audio_path,
-                highlight_mode=highlight_mode
+                highlight_mode=highlight_mode,
+                next_paragraph=_opening_text(next_item)
             )
             smil_pars.extend(tbl_smil)
             if tbl_xhtml:
@@ -202,7 +226,8 @@ def build_section_xhtml_and_smil(
                 paragraph, tg_intervals, tg_index, span_id,
                 element_prefix, xhtml_path, audio_path,
                 highlight_mode=highlight_mode,
-                is_xml=False
+                is_xml=False,
+                next_paragraph=_opening_text(next_item)
             )
             smil_pars.extend(para_smil)
             if para_p:
@@ -215,7 +240,8 @@ def build_section_xhtml_and_smil(
                 paragraph, tg_intervals, tg_index, span_id,
                 element_prefix, xhtml_path, audio_path,
                 highlight_mode=highlight_mode,
-                is_xml=False
+                is_xml=False,
+                next_paragraph=_opening_text(next_item)
             )
             smil_pars.extend(para_smil)
             if para_p:
@@ -312,7 +338,7 @@ def _build_commonmark_epub_no_headings(
     span_id: int = 0
     tg_index: int = 0
 
-    for paragraph in paragraphs:
+    for paragraph, next_paragraph in with_next(paragraphs):
         xhtml_para, para_smil, span_id, tg_index = process_paragraph(
             paragraph,
             tg_intervals,
@@ -322,7 +348,8 @@ def _build_commonmark_epub_no_headings(
             xhtml_path="../text/content.xhtml",
             audio_filename="../audio/audio.mp3",
             highlight_mode=highlight_mode,
-            is_xml=False
+            is_xml=False,
+            next_paragraph=next_paragraph
         )
         if xhtml_para:
             xhtml_paragraphs.append(xhtml_para)
@@ -478,14 +505,15 @@ def build_commonmark_epub(
     span_id = 0
     tg_index = 0
 
-    for section in sections:
+    for section, next_section in with_next(sections):
         logger.info(msg("epub_section_processing", id=section.id, title=section.heading.title))
 
         # XHTML と SMIL の生成
         xhtml_content, smil_content, span_id, tg_index, start_time, end_time = (
             build_section_xhtml_and_smil(
                 section, tg_intervals, tg_index, span_id,
-                audio_filename, highlight_mode, lang=epub_lang
+                audio_filename, highlight_mode, lang=epub_lang,
+                next_section=next_section
             )
         )
 
@@ -679,7 +707,7 @@ def build_commonmark_multi_epub(
 
         logger.info(msg("epub_file_processing", name=base_name, count=len(sections)))
 
-        for section_idx, section in enumerate(sections, 1):
+        for section_idx, (section, next_section) in enumerate(with_next(sections), 1):
             # ファイルごとに一意なchapter_idを生成
             chapter_id = f"{file_prefix}_chapter{section_idx}"
 
@@ -701,7 +729,8 @@ def build_commonmark_multi_epub(
                     heading_raw, tg_intervals, tg_index, span_id,
                     element_prefix, xhtml_path, audio_path_rel,
                     highlight_mode=highlight_mode,
-                    is_xml=False
+                    is_xml=False,
+                    next_paragraph=_opening_text(section.paragraphs[0] if section.paragraphs else next_section)
                 )
                 smil_pars.extend(heading_smil)
 
@@ -714,12 +743,13 @@ def build_commonmark_multi_epub(
                     h_content = escape_with_formatting(heading_raw)
 
             # 本文段落の処理
-            for paragraph in section.paragraphs:
+            for paragraph, next_item in with_next(section.paragraphs, next_section):
                 if isinstance(paragraph, TableData):
                     tbl_xhtml, tbl_smil, span_id, tg_index = _process_table(
                         paragraph, tg_intervals, tg_index, span_id,
                         element_prefix, xhtml_path, audio_path_rel,
-                        highlight_mode=highlight_mode
+                        highlight_mode=highlight_mode,
+                        next_paragraph=_opening_text(next_item)
                     )
                     smil_pars.extend(tbl_smil)
                     if tbl_xhtml:
@@ -730,7 +760,8 @@ def build_commonmark_multi_epub(
                         paragraph, tg_intervals, tg_index, span_id,
                         element_prefix, xhtml_path, audio_path_rel,
                         highlight_mode=highlight_mode,
-                        is_xml=False
+                        is_xml=False,
+                        next_paragraph=_opening_text(next_item)
                     )
                     smil_pars.extend(para_smil)
                     if para_p:
@@ -743,7 +774,8 @@ def build_commonmark_multi_epub(
                         paragraph, tg_intervals, tg_index, span_id,
                         element_prefix, xhtml_path, audio_path_rel,
                         highlight_mode=highlight_mode,
-                        is_xml=False
+                        is_xml=False,
+                        next_paragraph=_opening_text(next_item)
                     )
                     smil_pars.extend(para_smil)
                     if para_p:

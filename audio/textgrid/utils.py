@@ -4,7 +4,11 @@ TextGrid処理ユーティリティモジュール。
 Montreal Forced Alignerが生成するTextGridファイルの
 読み込み・解析機能を提供します。
 """
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import TypeVar
+
+T = TypeVar("T")
 
 
 def extract_textgrid_intervals(
@@ -44,3 +48,12 @@ def extract_textgrid_intervals(
             intervals.append((label, interval.minTime, interval.maxTime))
 
     return intervals, total_duration
+
+
+def with_next(items: Iterable[T], after: T | None = None) -> Iterator[tuple[T, T | None]]:
+    """各要素を、その次の要素と組にして返す。最後の要素の次はafterとする。
+
+    process_paragraph() に次の段落を渡すために使用する。
+    """
+    items = list(items)
+    return zip(items, [*items[1:], after])

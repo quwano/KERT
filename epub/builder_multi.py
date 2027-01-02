@@ -19,7 +19,7 @@ from epub.packaging import (
     package_epub,
     extract_and_copy_images,
 )
-from audio.textgrid.utils import extract_textgrid_intervals
+from audio.textgrid.utils import extract_textgrid_intervals, with_next
 from epub.templates import (
     compute_clips_duration,
     ChapterInfo,
@@ -108,7 +108,8 @@ def build_chapter_xhtml_and_smil(
         title, tg_intervals, tg_index, span_id,
         element_prefix, xhtml_path, audio_path,
         highlight_mode=highlight_mode,
-        is_xml=is_xml
+        is_xml=is_xml,
+        next_paragraph=next(iter(paragraphs), None)
     )
     smil_pars.extend(title_smil)
 
@@ -123,12 +124,13 @@ def build_chapter_xhtml_and_smil(
         h1_content = escape(title) if not is_xml else title
 
     # 本文段落の処理
-    for paragraph in paragraphs:
+    for paragraph, next_paragraph in with_next(paragraphs):
         para_p, para_smil, span_id, tg_index = process_paragraph(
             paragraph, tg_intervals, tg_index, span_id,
             element_prefix, xhtml_path, audio_path,
             highlight_mode=highlight_mode,
-            is_xml=is_xml
+            is_xml=is_xml,
+            next_paragraph=next_paragraph
         )
         smil_pars.extend(para_smil)
 
@@ -201,7 +203,11 @@ def _build_multi_xml_sections_epub(
 
         logger.info(msg("epub_file_processing", name=base_name, count=len(sections)))
 
-        for section_idx, section in enumerate(sections, 1):
+        for section_idx, (section, next_section) in enumerate(with_next(sections), 1):
+            # 次のセクションで最初に読み上げる見出しまたは段落
+            next_opening = None
+            if next_section:
+                next_opening = next_section.title_xhtml or next(iter(next_section.paragraphs_xhtml), None)
             chapter_id = f"{file_prefix}_chapter{section_idx}"
             # 見出しがない場合はファイル名を使う（titleと目次の項目は空にできない）
             section_title = section.title_text.strip() or base_name
@@ -219,7 +225,8 @@ def _build_multi_xml_sections_epub(
                     section.title_xhtml, tg_intervals, tg_index, span_id,
                     element_prefix, xhtml_path, audio_path_rel,
                     highlight_mode=highlight_mode,
-                    is_xml=True
+                    is_xml=True,
+                    next_paragraph=next(iter(section.paragraphs_xhtml), next_opening)
                 )
                 smil_pars.extend(heading_smil)
 
@@ -234,12 +241,13 @@ def _build_multi_xml_sections_epub(
                 h_content = None
 
             # 本文段落の処理
-            for paragraph in section.paragraphs_xhtml:
+            for paragraph, next_paragraph in with_next(section.paragraphs_xhtml, next_opening):
                 para_p, para_smil, span_id, tg_index = process_paragraph(
                     paragraph, tg_intervals, tg_index, span_id,
                     element_prefix, xhtml_path, audio_path_rel,
                     highlight_mode=highlight_mode,
-                    is_xml=True
+                    is_xml=True,
+                    next_paragraph=next_paragraph
                 )
                 smil_pars.extend(para_smil)
                 if para_p:

@@ -369,6 +369,40 @@ def _find_contiguous_unk_end(tg_intervals: list[tuple[str, float, float]], tg_in
     return last
 
 
+def _normalize_next_text(next_paragraph: str | None, is_xml: bool) -> str:
+    """次の段落を、冒頭の単語をトークンと比べるための読みテキストにする。"""
+    if not next_paragraph:
+        return ""
+    reading = normalize_xhtml_text(next_paragraph) if is_xml else normalize_text(next_paragraph)
+    return _normalize_for_matching(reading.lower())
+
+
+def _find_trailing_unk_end(
+    tg_intervals: list[tuple[str, float, float]], tg_index: int, next_text: str
+) -> int:
+    """段落の残りを読み上げている<unk>のうち、最後のインデックスを返す。
+
+    「1-01」のような画像の説明文は、間の空いた複数の<unk>になることがある。次の認識済み単語が
+    次の段落の冒頭と一致すれば、その手前の<unk>はすべてこの段落の発話とわかる。
+    一致しない場合は、次の段落も<unk>で始まる（項番号の「2」等）可能性があるため、
+    切れ目なく続く<unk>だけを含める。
+
+    Parameters
+    ----------
+    next_text : str
+        _normalize_next_text() で正規化した次の段落。ない場合は空文字列。
+    """
+    last = _find_contiguous_unk_end(tg_intervals, tg_index)
+    known = last + 1
+    while known < len(tg_intervals) and tg_intervals[known][0] == "<unk>":
+        known += 1
+    if known < len(tg_intervals):
+        word = _normalize_for_matching(normalize_text(tg_intervals[known][0]).lower())
+        if word and next_text.startswith(word):
+            return known - 1
+    return last
+
+
 def _find_resync_range(
     text_reading: str, tg_intervals: list[tuple[str, float, float]], tg_index: int
 ) -> tuple[int, int] | None:
@@ -824,7 +858,8 @@ def match_text_to_textgrid_punctuation(
     element_id_prefix: str,
     xhtml_path: str,
     audio_filename: str,
-    is_xml: bool = False
+    is_xml: bool = False,
+    next_paragraph: str | None = None
 ) -> tuple[list[str], list[str], int, int]:
     """
     句読点単位でテキストをTextGridにマッチングしてspanとSMILを生成する。
@@ -848,6 +883,8 @@ def match_text_to_textgrid_punctuation(
         SMILから参照するXHTMLファイルの相対パス。
     audio_filename : str
         SMILから参照する音声ファイルの相対パス。
+    next_paragraph : str | None
+        次の段落。段落末尾の<unk>がどちらの段落の発話かを判断するために使用する。
 
     Returns
     -------
@@ -871,6 +908,7 @@ def match_text_to_textgrid_punctuation(
         pos_to_orig_func = reading_pos_to_original
 
     reading_pos: int = 0
+    next_text = _normalize_next_text(next_paragraph, is_xml)
 
     # グループ用の状態変数
     group_orig_start: int = 0
@@ -976,11 +1014,11 @@ def match_text_to_textgrid_punctuation(
                 elif next_word_pos == -1:
                     # 次の認識済み単語がこの段落内に存在しない場合
                     # 残りのテキスト全体を処理して終了
-                    # ただし、切れ目なく続く<unk>だけを消費（以降は次の段落用に残す）
+                    # ただし、この段落の発話とみなせる<unk>だけを消費（以降は次の段落用に残す）
                     # 語尾が切れないよう、次のトークンの開始時間までを区間とする。
                     # 次の段落も<unk>で始まる場合（項番号の「2」等）があるため、
-                    # 次の認識済み単語ではなく、切れ目なく続く<unk>の直後のトークンで止める
-                    last_unk_idx = _find_contiguous_unk_end(tg_intervals, tg_index)
+                    # 次の認識済み単語ではなく、この段落の最後の<unk>の直後のトークンで止める
+                    last_unk_idx = _find_trailing_unk_end(tg_intervals, tg_index, next_text)
                     orig_start = _unread_start()
                     if group_clip_begin is None:
                         group_clip_begin = clip_begin
@@ -1774,6 +1812,18 @@ def _normalize_tg_word(word: str) -> str:
     return word.lower().strip()
 
 
+def _span_reading_for_matching(match: _SpanMatch) -> str:
+    """spanの読みテキストを、スペース・句読点を除去した形で返す。data-yomi があれば優先する。"""
+    if match.data_yomi:
+        reading = match.data_yomi.lower()
+    else:
+        reading = _extract_span_reading(match.span_content)
+    # TextGrid側（文字起こし）はto_reading済みなので、span側も同じ読みに揃える
+    # （揃えないと①②③等がTextGrid側の「いち」「に」等と一致せずマッチに失敗する）
+    reading = TextNormalizer.normalize_all(TextNormalizer.to_reading(reading), include_brackets=True)
+    return _normalize_for_matching(TextNormalizer.normalize_apostrophes(reading))
+
+
 def process_xml_paragraph(
     paragraph: str,
     tg_intervals: list[tuple[str, float, float]],
@@ -1782,6 +1832,7 @@ def process_xml_paragraph(
     element_id_prefix: str,
     xhtml_path: str,
     audio_filename: str,
+    next_paragraph: str | None = None
 ) -> tuple[str, list[str], int, int]:
     """
     XSLTで生成されたspan付きXHTMLをTextGridとマッチングする。
@@ -1834,22 +1885,16 @@ def process_xml_paragraph(
     # span要素とその内容を抽出（ネストされたspanに対応）
     matches = _extract_data_index_spans(paragraph)
 
-    for match in matches:
-        data_index = match.data_index
-        data_yomi = match.data_yomi  # yomikae の場合のみ存在
+    span_readings = [_span_reading_for_matching(match) for match in matches]
+    next_text = "".join(
+        _span_reading_for_matching(match) for match in _extract_data_index_spans(next_paragraph or "")
+    )
+
+    for position, match in enumerate(matches):
         span_content = match.span_content
 
-        # spanの読みテキストを取得（data-yomi があればそちらを優先）
-        if data_yomi:
-            span_reading = data_yomi.lower()
-        else:
-            span_reading = _extract_span_reading(span_content)
-        # TextGrid側（文字起こし）はto_reading済みなので、span側も同じ読みに揃える
-        # （揃えないと①②③等がTextGrid側の「いち」「に」等と一致せずマッチに失敗する）
-        span_reading = TextNormalizer.normalize_all(TextNormalizer.to_reading(span_reading), include_brackets=True)
-        span_reading = TextNormalizer.normalize_apostrophes(span_reading)
-        # マッチング用にスペース・句読点を除去した版
-        span_reading_clean = _normalize_for_matching(span_reading)
+        # マッチング用にスペース・句読点を除去した読みテキスト
+        span_reading_clean = span_readings[position]
 
         # span IDを生成
         el_id = f"{element_id_prefix}{span_id:04d}"
@@ -1866,8 +1911,9 @@ def process_xml_paragraph(
         clip_begin: float | None = None
         clip_end: float = 0.0
         matched_text = ""
-        # 直前に消費した<unk>がspanの残り全体を読み上げているとみなせる場合True
-        unk_covers_rest = False
+        # 直前に消費した<unk>がspanの残り全体を読み上げているとみなせる場合、
+        # 同じspanに含める最後の<unk>のインデックス
+        last_unk_idx: int | None = None
 
         # 前のspanで部分消費されたTGワードのキャリーオーバー処理
         if tg_carry and span_reading_clean:
@@ -1904,12 +1950,10 @@ def process_xml_paragraph(
                 tg_index += 1
                 continue
 
-            # spanの残りを読み上げた<unk>の後は、切れ目なく続く<unk>だけを同じspanに含める。
-            # 間が空いた後のトークンは次のspanや段落の発話なので、ここで取り込むと
+            # spanの残りを読み上げた<unk>の後は、このspanの発話とみなせる<unk>だけを含める。
+            # それ以降のトークンは次のspanや段落の発話なので、ここで取り込むと
             # 音声区間が重なり、次の先頭（項番号の「2」等）が二重に再生されてしまう
-            if unk_covers_rest and not (
-                tg_word == "<unk>" and tg_begin - clip_end < _MAX_CONTIGUOUS_GAP
-            ):
+            if last_unk_idx is not None and tg_index > last_unk_idx:
                 break
 
             # <unk> はスキップしてタイミング蓄積 + 対応テキストを matched_text に加算
@@ -1967,7 +2011,8 @@ def process_xml_paragraph(
                         if best_pos > 0:
                             matched_text += remaining_clean[:best_pos]
                         elif next_word_norm not in remaining_clean:
-                            unk_covers_rest = True
+                            following = "".join(span_readings[position + 1:]) or next_text
+                            last_unk_idx = _find_trailing_unk_end(tg_intervals, tg_index - 1, following)
                 continue
 
             # スペース・句読点を除去した残りテキストでマッチング
@@ -2040,7 +2085,8 @@ def process_paragraph(
     xhtml_path: str,
     audio_filename: str,
     highlight_mode: str = "word",
-    is_xml: bool = False
+    is_xml: bool = False,
+    next_paragraph: str | None = None
 ) -> tuple[str, list[str], int, int]:
     """
     段落をTextGridにマッチングしてXHTML段落要素とSMILを生成する。
@@ -2066,6 +2112,9 @@ def process_paragraph(
         XMLの場合は無視されます（XSLTで事前にspan生成済み）。
     is_xml : bool
         入力がXMLファイルからの場合True。
+    next_paragraph : str | None
+        次に読み上げる段落（見出しや表のセルを含む）。段落末尾のMFA未認識語が
+        どちらの段落の発話かを判断するために使用する。
 
     Returns
     -------
@@ -2085,7 +2134,8 @@ def process_paragraph(
         tg_index = _resync_tg_index(paragraph, tg_intervals, tg_index, is_xml=True)
         return process_xml_paragraph(
             paragraph, tg_intervals, tg_index, span_id,
-            element_id_prefix, xhtml_path, audio_filename
+            element_id_prefix, xhtml_path, audio_filename,
+            next_paragraph=next_paragraph
         )
 
     # 段落の最初の単語を探して tg_index を再同期
@@ -2097,7 +2147,8 @@ def process_paragraph(
         spans, smil_pars, span_id, tg_index = match_text_to_textgrid_punctuation(
             paragraph, tg_intervals, tg_index, span_id,
             element_id_prefix, xhtml_path, audio_filename,
-            is_xml=False
+            is_xml=False,
+            next_paragraph=next_paragraph
         )
     else:
         spans, smil_pars, span_id, tg_index = match_text_to_textgrid(
