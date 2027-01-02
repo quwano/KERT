@@ -55,6 +55,15 @@ class TrailingUnknownTokenTest(unittest.TestCase):
             [[(0.0, 0.5)], [(1.0, 2.5)], [(2.8, 3.2)]],
         )
 
+    def test_next_paragraph_starting_with_symbol(self):
+        # 次の段落の先頭の記号は読まれないので、除いて比べる
+        for is_xml, end in ((False, 2.8), (True, 2.5)):
+            with self.subTest(is_xml=is_xml):
+                paragraphs = ["選べ。", "1-01" if is_xml else "![1-01](a.svg)", "■問4"]
+                self.assertEqual(
+                    self._clips(paragraphs, self.IMAGE_TOKENS, is_xml), [[(0.0, 0.5)], [(1.0, end)], [(2.8, 3.2)]]
+                )
+
     def test_next_paragraph_starting_with_unk_is_not_taken(self):
         # 次の段落が項番号の「2」で始まる場合は、2つ目の<unk>を取り込まない
         tokens = [("権能", 0.0, 0.5), ("を", 0.5, 0.6), ("<unk>", 0.6, 1.3),

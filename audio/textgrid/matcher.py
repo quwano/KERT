@@ -401,7 +401,8 @@ def _find_trailing_unk_end(
         known += 1
     if known < len(tg_intervals):
         word = _normalize_for_matching(normalize_text(tg_intervals[known][0]).lower())
-        if word and next_text.startswith(word):
+        # 先頭の記号（■等）はトークンにならないので除いて比べる
+        if word and _LEADING_SYMBOLS_RE.sub('', next_text).startswith(word):
             return known - 1
     return last
 
