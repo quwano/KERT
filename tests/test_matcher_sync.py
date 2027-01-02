@@ -117,6 +117,24 @@ class DistantMatchTest(unittest.TestCase):
                 self.assertEqual(_resync_tg_index(quote + "Gut Nacht, Hans.", tokens, 0), 0)
 
 
+class ResyncUnknownTokenTest(unittest.TestCase):
+    """再同期で、段落の先頭の直前にある<unk>（前の段落の末尾）を選ばないこと。"""
+
+    def _resync(self, paragraph: str, words: str, tg_index: int = 0) -> int:
+        tokens = [(w, float(i), float(i + 1)) for i, w in enumerate(words.split())]
+        return _resync_tg_index(paragraph, tokens, tg_index)
+
+    def test_unk_before_paragraph_start_is_not_chosen(self):
+        for words, expected in (("はす いけ <unk> やがて 御釈迦様 は その 池", 3),
+                                ("はす いけ <unk> <unk> やがて 御釈迦様 は その 池", 4)):
+            with self.subTest(words=words):
+                self.assertEqual(self._resync("やがて御釈迦様はその池のふちに、", words), expected)
+
+    def test_paragraph_starting_with_unk_is_found(self):
+        # 項番号の「2」が<unk>の段落は、その<unk>から始める
+        self.assertEqual(self._resync("2　天皇は、国事に関する", "はす いけ <unk> 天皇 は 国事 に 関する"), 2)
+
+
 class UnknownTokenTest(unittest.TestCase):
     """MFAが認識できない<unk>の直後の区切り文字でも区切られること。"""
 

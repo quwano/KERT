@@ -1425,10 +1425,19 @@ def _resync_tg_index(
         if tg_word == "<unk>":
             # <unk>の後の最初の認識済み単語を探す
             first_match_idx = -1
+            first_known = True
             for k in range(start_idx + 1, min(start_idx + 5, len(tg_intervals))):
                 next_tg_word = tg_intervals[k][0]
                 if next_tg_word and next_tg_word != "<unk>":
                     next_word_normalized = normalize_text(next_tg_word).lower()
+                    # 段落がこの単語から始まるなら、<unk>は前の段落の末尾なので候補にしない
+                    # （現在位置の<unk>は、飛ばすと再生されなくなるので除く）
+                    if (
+                        first_known and start_idx != tg_index
+                        and next_word_normalized and text_reading.startswith(next_word_normalized)
+                    ):
+                        return 0
+                    first_known = False
                     # テキストの先頭付近（最初の10文字以内）にこの単語があるか
                     pos = text_reading[:20].find(next_word_normalized)
                     if pos != -1 and pos < 10:
