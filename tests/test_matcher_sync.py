@@ -5,7 +5,7 @@
 import re
 import unittest
 
-from audio.textgrid.matcher import _resync_tg_index, match_text_to_textgrid_punctuation
+from audio.textgrid.matcher import _resync_tg_index, match_text_to_textgrid_punctuation, process_paragraph
 
 
 def run(text: str, words: str) -> list[tuple[str, float, float] | str]:
@@ -185,6 +185,29 @@ class SkippedMarkupTest(unittest.TestCase):
     def test_plain_text_is_still_split(self):
         # 書式記法の外にある区切り文字では、これまでどおり区切る
         self.assertEqual(run("序、本文だ。", "本文 だ"), ["序、", ("本文だ。", 0, 2)])
+
+
+class BackwardAudioTest(unittest.TestCase):
+    """再生済みの音声に戻ったり、次の段落の音声を取り込んだりしないこと。"""
+
+    def _clips(self, paragraphs: list[str], words: str) -> list[tuple[float, float]]:
+        """段落を順に処理し、各spanの発話区間を返す（1語1秒）。"""
+        tokens = [(w, float(i), float(i + 1)) for i, w in enumerate(words.split())]
+        clips, span_id, tg_index = [], 0, 0
+        for paragraph in paragraphs:
+            _, pars, span_id, tg_index = process_paragraph(
+                paragraph, tokens, tg_index, span_id, "w", "x.xhtml", "a.mp3",
+                highlight_mode="punctuation",
+            )
+            clips += [tuple(float(v) for v in re.findall(r'clip(?:Begin|End)="([\d.]+)', p)) for p in pars]
+        return clips
+
+    def test_trailing_punctuation_does_not_take_next_paragraph(self):
+        # 「]{.underline}。」の「。」だけが残った段落に、次の段落の<unk>を含めない
+        self.assertEqual(
+            self._clips(["旅を[考えよう]{.underline}。", "資料３　西部の旅"], "旅 を 考えよう <unk> 西部 の 旅"),
+            [(0, 3), (3, 7)],
+        )
 
 
 if __name__ == "__main__":

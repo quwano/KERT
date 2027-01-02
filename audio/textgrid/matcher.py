@@ -868,6 +868,9 @@ def match_text_to_textgrid_punctuation(
 
         # 正規化してマッチング
         remaining = text_reading[reading_pos:]
+        # 残りが句読点や括弧だけなら、以降のトークンは次の段落の発話なので取り込まない
+        if group_clip_begin is not None and not _normalize_for_matching(remaining):
+            break
         tg_word_normalized = normalize_text(tg_word).lower()
 
         # 空のインターバルはスキップ（テキスト消費なし）
