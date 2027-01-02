@@ -16,3 +16,6 @@ node_modules/
 package-lock.json
 .claude/settings.local.json
 task.txt
+
+# 非公開資料（絶対に公開しない）
+TODO/
