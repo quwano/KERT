@@ -328,6 +328,11 @@ def _adjust_orig_start_for_bracket(text: str, orig_start: int) -> int:
     return orig_start
 
 
+def _starts_image(text: str, pos: int) -> bool:
+    """posが画像記法 ![alt](path) の先頭かどうか。この「!」は感嘆符ではない。"""
+    return IMAGE_PATTERN.match(text, pos) is not None
+
+
 def _extend_over_closing_brackets(text: str, pos: int) -> int:
     """posから閉じ括弧が続き、その直後に句読点がある場合、句読点の後の位置を返す。
 
@@ -339,9 +344,9 @@ def _extend_over_closing_brackets(text: str, pos: int) -> int:
         cur = end
         while cur < len(text) and text[cur] in CLOSING_BRACKETS:
             cur += 1
-        if cur == end or cur >= len(text) or text[cur] not in PUNCTUATION:
+        if cur == end or cur >= len(text) or text[cur] not in PUNCTUATION or _starts_image(text, cur):
             return end
-        while cur < len(text) and text[cur] in PUNCTUATION:
+        while cur < len(text) and text[cur] in PUNCTUATION and not _starts_image(text, cur):
             cur += 1
         end = cur
 
@@ -987,6 +992,12 @@ def match_text_to_textgrid_punctuation(
                     if ch in SENTENCE_DELIMITERS:
                         if ch == '.' and i > 0 and skipped_text[i - 1] == '{':
                             continue  # ]{.frame}や]{.underline}の一部
+                        # 書式記法の途中（画像記法の先頭の'!'やファイル名の'.'等）では区切らない
+                        if not is_xml and (
+                            _starts_image(text, orig_skip_start + i)
+                            or has_unclosed_formatting(skipped_text[:i + 1])
+                        ):
+                            continue
                         last_delim_idx = i
 
                 if last_delim_idx != -1:
@@ -1021,6 +1032,8 @@ def match_text_to_textgrid_punctuation(
             while end_pos < len(text) and text[end_pos] in PUNCTUATION:
                 if text[end_pos] == '.' and end_pos > 0 and text[end_pos - 1] == '{':
                     break  # ]{.frame}や]{.underline}の一部
+                if _starts_image(text, end_pos):
+                    break  # 画像記法の先頭の'!'
                 end_pos += 1
 
             # 閉じ括弧を挟んで句読点が続く場合（例: 「斜陽」、）も取り込む

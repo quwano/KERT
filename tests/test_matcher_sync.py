@@ -157,5 +157,35 @@ class UnknownTokenTest(unittest.TestCase):
         self.assertEqual(clips, [[0.0, 1.6], [1.6, 3.0]])
 
 
+class SkippedMarkupTest(unittest.TestCase):
+    """段落の先頭が照合できなくても、書式記法の途中では区切られないこと。"""
+
+    def test_image_path_is_not_split(self):
+        # 「2」の音声が前の段落に取り込まれ、「問」から照合が始まる場合
+        for words in ("問 <unk>", "問 <unk> 次 の 段落"):
+            with self.subTest(words=words):
+                result = run("![2-問2](zuhan/250300090010.svg)", words)
+                self.assertEqual(len(result), 1)
+                content, begin, end = result[0]
+                self.assertRegex(content, r'^<img [^>]*src="[^"]*250300090010\.svg"[^>]*/>$')
+                self.assertEqual((begin, end), (0, 2))
+
+    def test_delimiter_in_alt_text_is_not_split(self):
+        result = run("![図、地図](zuhan/a.svg)", "地図")
+        self.assertEqual(len(result), 1)
+        self.assertRegex(result[0][0], r'^<img [^>]*alt="図、地図"[^>]*/>$')
+
+    def test_image_after_word_is_not_split(self):
+        # 画像記法の先頭の「!」を、直前の語に続く感嘆符として扱わないこと
+        for text in ("本文![地図](zuhan/a.svg)", "「本文」![地図](zuhan/a.svg)"):
+            with self.subTest(text=text):
+                html = "".join(r if isinstance(r, str) else r[0] for r in run(text, "本文 地図"))
+                self.assertRegex(html, r'本文」?<img [^>]*src="[^"]*a\.svg"[^>]*/>$')
+
+    def test_plain_text_is_still_split(self):
+        # 書式記法の外にある区切り文字では、これまでどおり区切る
+        self.assertEqual(run("序、本文だ。", "本文 だ"), ["序、", ("本文だ。", 0, 2)])
+
+
 if __name__ == "__main__":
     unittest.main()
