@@ -63,6 +63,18 @@ class TrailingUnknownTokenTest(unittest.TestCase):
         self.assertEqual(self._clips(paragraphs, tokens), [[(0.0, 1.6)], [(1.6, 3.0)]])
         self.assertEqual(self._clips(paragraphs, tokens, is_xml=True), [[(0.0, 1.3)], [(1.6, 3.0)]])
 
+    def test_closing_bracket_does_not_take_next_paragraph(self):
+        # 「。」でspanを閉じた後に残る「」」や、記号だけの段落に、次の段落の<unk>を割り当てない
+        tokens = [("定義", 0.0, 0.5), ("だ", 0.5, 0.7), ("<unk>", 1.0, 1.4),
+                  ("の", 1.4, 1.5), ("条文", 1.5, 2.0), ("は", 2.0, 2.2)]
+        for paragraphs, expected in (
+            (["「定義だ。」", "本則の条文は、"], [[(0.0, 0.7)], [(1.0, 2.2)]]),
+            (["定義だ。", "……", "本則の条文は、"], [[(0.0, 0.7)], [], [(1.0, 2.2)]]),
+        ):
+            for is_xml in (False, True):
+                with self.subTest(paragraphs=paragraphs, is_xml=is_xml):
+                    self.assertEqual(self._clips(paragraphs, tokens, is_xml), expected)
+
 
 class BuilderTest(unittest.TestCase):
     """どの入力形式でも、次に処理する段落がprocess_paragraph()に渡されること。"""
