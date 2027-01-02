@@ -53,6 +53,9 @@ _MAX_CONTIGUOUS_GAP = 0.05
 # 次のトークンで確認できないときに、読み飛ばしを認める文字数の上限
 _MAX_UNCONFIRMED_GAP = 8
 
+# <unk>が段落全体を読み上げているとみなす、1文字あたりの発話時間の下限（秒）
+_MIN_SECONDS_PER_CHAR = 0.1
+
 # マッチング時にスキップする文字（スペース・句読点・括弧等）
 _MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・…‥«»“”„‘’\-"\'""'']')
 
@@ -364,6 +367,32 @@ def _find_contiguous_unk_end(tg_intervals: list[tuple[str, float, float]], tg_in
     ):
         last += 1
     return last
+
+
+def _find_resync_range(
+    text_reading: str, tg_intervals: list[tuple[str, float, float]], tg_index: int
+) -> tuple[int, int] | None:
+    """現在位置の<unk>が段落全体を読み上げているとみなせる場合、再同期してよい範囲を返す。
+
+    「メモⅢ」のような短い段落は、全体が<unk>になることがある。本文中の語を手掛かりに
+    探すと、よく似た別の段落（「メモⅠ」等）の再生済みの音声に戻ってしまうため、
+    認識済みの単語を飛び越えない範囲（直後の認識済み単語まで）に限る。
+
+    Returns
+    -------
+    tuple[int, int] | None
+        候補のインデックスの範囲 [開始, 終了)。制限しない場合はNone。
+    """
+    if tg_index >= len(tg_intervals) or tg_intervals[tg_index][0] != "<unk>":
+        return None
+    last = _find_contiguous_unk_end(tg_intervals, tg_index)
+    duration = tg_intervals[last][2] - tg_intervals[tg_index][1]
+    if duration < _count_speakable(text_reading) * _MIN_SECONDS_PER_CHAR:
+        return None
+    end = last + 1
+    while end < len(tg_intervals) and tg_intervals[end][0] == "<unk>":
+        end += 1
+    return tg_index, min(end + 1, len(tg_intervals))
 
 
 def _trim_trailing_marks(text: str) -> str:
@@ -1449,6 +1478,10 @@ def _resync_tg_index(
     # コンテンツ側で [４](+よん) のように読み替え記法を使用するか、
     # TTS辞書に登録することで対応するのが望ましい。
     backward_start = max(0, tg_index - max_backward_search)
+    forward_end = min(tg_index + max_forward_search, len(tg_intervals))
+    resync_range = _find_resync_range(text_reading, tg_intervals, tg_index)
+    if resync_range:
+        backward_start, forward_end = resync_range
     for i in range(backward_start, tg_index):
         # 時間整合性チェック: 候補位置の終了時刻が現在位置の開始時刻より前であること
         candidate_end_time = tg_intervals[i][2]
@@ -1463,7 +1496,6 @@ def _resync_tg_index(
             best_match_idx = i
 
     # 2. 前方検索（tg_indexが遅れている場合に対応）- 範囲を制限
-    forward_end = min(tg_index + max_forward_search, len(tg_intervals))
     for i in range(tg_index, forward_end):
         distance = i - tg_index
         score = _score_match(i, distance)

@@ -202,10 +202,25 @@ class BackwardAudioTest(unittest.TestCase):
             clips += [tuple(float(v) for v in re.findall(r'clip(?:Begin|End)="([\d.]+)', p)) for p in pars]
         return clips
 
+    def test_short_heading_read_as_unk_does_not_go_back(self):
+        # 「メモⅢ」全体が<unk>のとき、前の「メモⅠ」にも後の「メモⅠ」にも移動しない
+        self.assertEqual(
+            self._clips(["メモⅠ", "会議の内容。", "メモⅢ", "島が陥落した。", "メモⅠだ。"],
+                        "メモ いち 会議 の 内容 <unk> 島 が 陥落 した メモ いち だ"),
+            [(0, 2), (2, 5), (5, 6), (6, 10), (10, 13)],
+        )
+
     def test_formatting_is_kept_when_whole_paragraph_is_unk(self):
         for words in ("<unk>", "<unk> 次 の 段落"):
             with self.subTest(words=words):
                 self.assertEqual(run("**メモ**Ⅲ", words), [("<strong>メモ</strong>Ⅲ", 0, 1)])
+
+    def test_leftover_unk_before_short_heading_is_skipped(self):
+        # 前の段落の<unk>が残っていても、直後の正しい位置に同期できること
+        self.assertEqual(
+            _resync_tg_index("メモⅠ", [("<unk>", 0.0, 1.0), ("メモ", 1.0, 2.0), ("いち", 2.0, 3.0)], 0), 0
+        )
+        self.assertEqual(self._clips(["メモⅠ"], "<unk> メモ いち"), [(1, 3)])
 
     def test_trailing_punctuation_does_not_take_next_paragraph(self):
         # 「]{.underline}。」の「。」だけが残った段落に、次の段落の<unk>を含めない
