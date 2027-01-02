@@ -29,7 +29,7 @@ DAISY 2.02 folder (for DAISY 2.02 players such as ChattyBooks)
 
 PDF input (.pdf)
     |  pdfplumber: text extraction + heading detection (3 modes)
-    |  Pillow: figure image extraction → intermediate_products/figures/
+    |  Pillow: figure image extraction → {PDF name}_figures/
     |  TTS → WAV → MP3 → TextGrid (MFA) → EPUB packaging
 EPUB3 file (with audio synchronization)
     |  (When DAISY 2.02 output is selected) EPUB3 → DAISY 2.02 conversion
@@ -282,7 +282,7 @@ When processing a PDF, KERT prompts you to select one of three heading detection
 
 #### Figure Extraction
 
-Images embedded in the PDF are automatically extracted to `intermediate_products/figures/` and included in the generated EPUB. Requires Pillow (`pip install Pillow`).
+Images embedded in the PDF are automatically extracted to the folder `{PDF name}_figures/` next to the PDF and included in the generated EPUB. The generated `.md` file refers to these images, so keep the folder if you want to edit the `.md` file and convert it again. Requires Pillow (`pip install Pillow`).
 
 #### PDF → Markdown Export
 

@@ -29,7 +29,7 @@ DAISY 2.02 フォルダ（ChattyBooks 等の DAISY 2.02 対応プレーヤー向
 
 PDF 入力 (.pdf)
     ↓  pdfplumber: テキスト抽出・見出し検出（3種のモードから選択）
-    ↓  Pillow: 図版抽出 → intermediate_products/figures/
+    ↓  Pillow: 図版抽出 → {PDF名}_figures/
     ↓  TTS → WAV → MP3 → TextGrid（MFA）→ EPUB パッケージング
 EPUB3 ファイル（音声同期付き）
     ↓  （出力形式で DAISY 2.02 を選んだ場合）EPUB3 → DAISY 2.02 変換
@@ -282,7 +282,7 @@ PDF 処理時に、以下の3種類の見出し検出モードから選択しま
 
 #### 図版の抽出
 
-PDF に埋め込まれた画像は自動的に `intermediate_products/figures/` に抽出され、生成した EPUB に組み込まれます。Pillow（`pip install Pillow`）が必要です。
+PDF に埋め込まれた画像は自動的に、PDF と同じ場所の `{PDF名}_figures/` フォルダに抽出され、生成した EPUB に組み込まれます。生成された `.md` ファイルはこの画像を参照するので、`.md` を編集して変換し直す場合は、フォルダを残しておいてください。Pillow（`pip install Pillow`）が必要です。
 
 #### PDF → Markdown 出力
 

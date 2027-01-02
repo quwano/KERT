@@ -915,12 +915,6 @@ def process_pdf_to_epub(
     # 後処理
     _handle_intermediate_files(ctx.output_dir, ctx.keep_intermediate, INTERMEDIATE_FILES_SINGLE)
 
-    # PDF図版の中間ディレクトリを後処理（keep=Falseのとき削除）
-    if not ctx.keep_intermediate:
-        pdf_int_dir = source_path.resolve().parent / "intermediate_products"
-        if pdf_int_dir.exists():
-            shutil.rmtree(pdf_int_dir)
-
     _finalize_outputs(ctx)
     _log_processing_end(ctx)
 

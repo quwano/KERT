@@ -29,7 +29,7 @@ DAISY-2.02-Ordner (für DAISY-2.02-Player wie ChattyBooks)
 
 PDF-Eingabe (.pdf)
     |  pdfplumber: Textextraktion + Überschriftenerkennung (3 Modi)
-    |  Pillow: Bildextraktion → intermediate_products/figures/
+    |  Pillow: Bildextraktion → {PDF-Name}_figures/
     |  TTS → WAV → MP3 → TextGrid (MFA) → EPUB-Paketierung
 EPUB3-Datei (mit Audiosynchronisierung)
     |  (Bei Ausgabeformat DAISY 2.02) Konvertierung EPUB3 → DAISY 2.02
@@ -282,7 +282,7 @@ Bei der PDF-Verarbeitung wählen Sie einen von drei Modi:
 
 #### Abbildungsextraktion
 
-In der PDF eingebettete Bilder werden automatisch nach `intermediate_products/figures/` extrahiert und in das erzeugte EPUB eingebunden. Erfordert Pillow (`pip install Pillow`).
+In der PDF eingebettete Bilder werden automatisch in den Ordner `{PDF-Name}_figures/` neben der PDF-Datei extrahiert und in das erzeugte EPUB eingebunden. Die erzeugte `.md`-Datei verweist auf diese Bilder. Behalten Sie den Ordner daher, wenn Sie die `.md`-Datei bearbeiten und erneut konvertieren möchten. Erfordert Pillow (`pip install Pillow`).
 
 #### PDF → Markdown-Export
 

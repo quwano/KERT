@@ -355,6 +355,15 @@ def _is_valid_pdf_image(img: dict) -> bool:
     return True
 
 
+def _get_figure_dir(pdf_path: Path) -> Path:
+    """抽出した画像の保存先（PDFと同じ場所の「{PDF名}_figures」）を返す。
+
+    画像は.mdから参照されるので、変換のたびに作り直すintermediate_productsには置かない。
+    画像記法 ![alt](path) で使えない括弧と空白は _ に置き換える。
+    """
+    return pdf_path.parent / (re.sub(r'[\s()\[\]]', '_', pdf_path.stem) + "_figures")
+
+
 def _extract_page_images(
     page,
     page_num: int,
@@ -376,7 +385,7 @@ def _extract_page_images(
     for idx, img in enumerate(valid_imgs, 1):
         stem     = f"p{page_num + 1:02d}_img{idx:0{img_digits}d}"
         filename = f"{stem}.png"
-        rel_path = f"intermediate_products/figures/{filename}"
+        rel_path = f"{figure_dir.name}/{filename}"
         try:
             data    = img['stream'].get_data()
             w, h    = img['srcsize']
@@ -417,8 +426,7 @@ def parse_pdf(file_path: str, heading_mode: str = 'legal') -> tuple:
     if not Path(file_path).exists():
         raise FileNotFoundError(f'ファイルが見つかりません: {file_path}')
 
-    pdf_dir    = Path(file_path).parent
-    figure_dir = pdf_dir / "intermediate_products" / "figures"
+    figure_dir = _get_figure_dir(Path(file_path))
 
     # all_items: (top, kind, data...) のフラットリスト
     #   kind='row': item = (top, 'row', words, page_ctx)
