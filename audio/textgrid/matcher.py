@@ -59,6 +59,9 @@ _MIN_SECONDS_PER_CHAR = 0.1
 # マッチング時にスキップする文字（スペース・句読点・括弧等）
 _MATCHING_SKIP_RE = re.compile(r'[\s。、．，.,!！?？：:；;（）()「」『』\[\]【】｛｝{}・…‥«»“”„‘’\-"\'""'']')
 
+# 段落の先頭にある、トークンにならない空白と記号
+_LEADING_SYMBOLS_RE = re.compile(r'^[\W_]+')
+
 
 def _normalize_for_matching(text: str) -> str:
     """マッチング用にテキストからスペース・句読点を除去する。"""
@@ -1397,7 +1400,7 @@ def _resync_tg_index(
     # 先頭の空白と記号（◇・●■□▪▸►や、引用符「»」「“」、括弧など）を除去
     # これらの記号はTextGridには含まれないため、残すと正しい位置でも不一致とみなされ、
     # 離れた位置へ誤って同期してしまう
-    text_reading = re.sub(r'^[\W_]+', '', text_reading)
+    text_reading = _LEADING_SYMBOLS_RE.sub('', text_reading)
 
     if not text_reading.strip():
         return tg_index
@@ -1813,7 +1816,7 @@ def _normalize_tg_word(word: str) -> str:
 
 
 def _span_reading_for_matching(match: _SpanMatch) -> str:
-    """spanの読みテキストを、スペース・句読点を除去した形で返す。data-yomi があれば優先する。"""
+    """spanの読みテキストを、スペース・句読点と先頭の記号を除去した形で返す。data-yomi があれば優先する。"""
     if match.data_yomi:
         reading = match.data_yomi.lower()
     else:
@@ -1821,7 +1824,9 @@ def _span_reading_for_matching(match: _SpanMatch) -> str:
     # TextGrid側（文字起こし）はto_reading済みなので、span側も同じ読みに揃える
     # （揃えないと①②③等がTextGrid側の「いち」「に」等と一致せずマッチに失敗する）
     reading = TextNormalizer.normalize_all(TextNormalizer.to_reading(reading), include_brackets=True)
-    return _normalize_for_matching(TextNormalizer.normalize_apostrophes(reading))
+    reading = _normalize_for_matching(TextNormalizer.normalize_apostrophes(reading))
+    # 先頭の記号（■等）はトークンにならず、残すと最初のトークンと一致しない
+    return _LEADING_SYMBOLS_RE.sub('', reading)
 
 
 def process_xml_paragraph(

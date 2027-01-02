@@ -54,6 +54,14 @@ class SymbolOnlySpanTest(unittest.TestCase):
         self.assertEqual(result, [("“Yes,", (0, 1)), ("” I cried.", (1, 3))])
 
 
+class LeadingSymbolTest(unittest.TestCase):
+    """先頭に読まれない記号があっても、音声と対応付くこと。"""
+
+    def test_heading_with_symbol(self):
+        result, index = run(["■問①"], seconds("問 いち 次"))
+        self.assertEqual((result, index), ([("■問①", (0, 2))], 2))
+
+
 class UnknownTokenTest(unittest.TestCase):
     """MFAが認識できない<unk>が、次のspanや段落の発話を取り込まないこと。"""
 
